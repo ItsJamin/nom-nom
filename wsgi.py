@@ -1,0 +1,12 @@
+"""WSGI entrypoint for Gunicorn and local development."""
+
+import os
+
+from app import create_app
+
+
+app = create_app()
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", "4949"))
+    app.run(host="0.0.0.0", port=port, threaded=True)

@@ -1,0 +1,83 @@
+{
+  "language": "en",
+  "version": 1,
+  "rules": [
+    {
+      "category": "frozen",
+      "priority": 115,
+      "type": "prefix",
+      "patterns": ["frozen "],
+      "exclude": []
+    },
+    {
+      "category": "frozen",
+      "priority": 100,
+      "type": "contains",
+      "patterns": ["ice cream", "gelato", "sorbet", "frozen peas", "frozen pizza"],
+      "exclude": []
+    },
+    {
+      "category": "produce",
+      "priority": 85,
+      "type": "word",
+      "patterns": ["apple", "apples", "banana", "bananas", "tomato", "tomatoes", "onion", "onions", "garlic", "potato", "potatoes", "carrot", "carrots", "lettuce", "spinach", "broccoli", "cucumber", "avocado", "lemon", "lime", "orange", "berries", "strawberries", "blueberries", "mushroom", "mushrooms"],
+      "exclude": ["juice", "sauce", "canned", "frozen", "powder"]
+    },
+    {
+      "category": "bakery",
+      "priority": 85,
+      "type": "word",
+      "patterns": ["bread", "baguette", "croissant", "rolls", "bagel", "bagels", "tortilla", "tortillas", "buns"],
+      "exclude": ["crumbs"]
+    },
+    {
+      "category": "dairy",
+      "priority": 85,
+      "type": "word",
+      "patterns": ["milk", "yogurt", "yoghurt", "cheese", "butter", "cream", "eggs", "egg", "cheddar", "mozzarella", "parmesan", "feta"],
+      "exclude": ["coconut milk", "oat milk", "almond milk", "soy milk", "peanut butter"]
+    },
+    {
+      "category": "meat",
+      "priority": 85,
+      "type": "word",
+      "patterns": ["chicken", "beef", "pork", "bacon", "sausage", "ham", "turkey", "salmon", "tuna", "shrimp", "fish", "steak", "tofu"],
+      "exclude": ["broth", "stock"]
+    },
+    {
+      "category": "pantry",
+      "priority": 85,
+      "type": "word",
+      "patterns": ["flour", "sugar", "rice", "pasta", "spaghetti", "noodles", "oats", "beans", "lentils", "chickpeas", "honey", "jam", "peanut butter", "coconut milk"],
+      "exclude": []
+    },
+    {
+      "category": "spices",
+      "priority": 85,
+      "type": "word",
+      "patterns": ["salt", "pepper", "olive oil", "vinegar", "soy sauce", "ketchup", "mustard", "mayonnaise", "cinnamon", "cumin", "oregano", "paprika"],
+      "exclude": []
+    },
+    {
+      "category": "beverages",
+      "priority": 85,
+      "type": "word",
+      "patterns": ["water", "juice", "soda", "beer", "wine", "cola", "oat milk", "almond milk", "soy milk"],
+      "exclude": ["lemon juice", "lime juice"]
+    },
+    {
+      "category": "snacks",
+      "priority": 85,
+      "type": "word",
+      "patterns": ["chocolate", "cookies", "chips", "crackers", "popcorn", "coffee", "tea"],
+      "exclude": []
+    },
+    {
+      "category": "household",
+      "priority": 90,
+      "type": "contains",
+      "patterns": ["toilet paper", "paper towels", "dish soap", "laundry detergent", "trash bags", "toothpaste", "shampoo", "soap", "sponge", "aluminum foil", "baking paper"],
+      "exclude": []
+    }
+  ]
+}

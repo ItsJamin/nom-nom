@@ -1,0 +1,153 @@
+{
+  "language": "de",
+  "version": 1,
+  "rules": [
+    {
+      "category": "frozen",
+      "priority": 120,
+      "type": "prefix",
+      "patterns": ["tiefkühl", "tk-", "tk ", "frost"],
+      "exclude": []
+    },
+    {
+      "category": "frozen",
+      "priority": 115,
+      "type": "contains",
+      "patterns": ["tiefkühl", "tiefgefroren", "eiscreme", "speiseeis", "vanilleeis", "schokoeis", "stieleis", "eiswürfel", "pommes frites", "fischstäbchen", "rahmspinat", "blätterteig tk"],
+      "exclude": []
+    },
+    {
+      "category": "frozen",
+      "priority": 75,
+      "type": "word",
+      "patterns": ["eis", "pommes"],
+      "exclude": ["eisberg", "eistee", "eisen"]
+    },
+    {
+      "category": "beverages",
+      "priority": 100,
+      "type": "suffix",
+      "patterns": ["saft", "schorle", "limonade", "limo", "wasser", "sprudel", "bier", "wein", "sekt", "cola", "eistee", "smoothie", "nektar", "sirup"],
+      "exclude": ["zitronensaft", "limettensaft", "bratensaft"]
+    },
+    {
+      "category": "beverages",
+      "priority": 98,
+      "type": "contains",
+      "patterns": ["mineralwasser", "sprudelwasser", "orangensaft", "apfelsaft", "traubensaft", "multivitamin", "haferdrink", "sojadrink", "mandeldrink", "hafermilch", "mandelmilch", "sojamilch", "energy drink", "prosecco", "weißwein", "rotwein", "alkoholfrei"],
+      "exclude": []
+    },
+    {
+      "category": "pantry",
+      "priority": 100,
+      "type": "contains",
+      "patterns": ["kokosmilch", "erdnussbutter", "mandelmus", "haselnussmus", "nussnougatcreme", "nutella", "marmelade", "konfitüre", "honig", "ahornsirup", "agavendicksaft", "tomatenmark", "tomatensauce", "tomatensoße", "passata", "passierte tomaten", "dosentomaten", "gehackte tomaten", "kichererbsen", "kidneybohnen", "linsen", "mais dose", "thunfisch dose", "apfelmus"],
+      "exclude": ["tiefkühl"]
+    },
+    {
+      "category": "spices",
+      "priority": 100,
+      "type": "contains",
+      "patterns": ["olivenöl", "sonnenblumenöl", "rapsöl", "sesamöl", "kokosöl", "leinöl", "balsamico", "apfelessig", "weinessig", "essig", "sojasauce", "sojasoße", "fischsauce", "worcestersauce", "sriracha", "tabasco", "ketchup", "mayonnaise", "mayo", "senf", "pesto", "currypaste", "gemüsebrühe", "hühnerbrühe", "rinderbrühe", "brühe", "bouillon", "zitronensaft", "limettensaft"],
+      "exclude": []
+    },
+    {
+      "category": "spices",
+      "priority": 90,
+      "type": "suffix",
+      "patterns": ["gewürz", "gewürze", "pfeffer", "salz", "paprika edelsüß", "paprikapulver", "curry", "kurkuma", "zimt", "muskat", "oregano", "thymian", "rosmarin", "basilikum getrocknet", "kreuzkümmel", "kümmel", "koriander", "chili", "chiliflocken", "vanillezucker", "vanilleextrakt", "backpulver", "natron", "hefe", "trockenhefe", "speisestärke", "stärke", "sauce", "soße", "öl"],
+      "exclude": ["hefezopf", "ölfrei", "schokolade"]
+    },
+    {
+      "category": "spices",
+      "priority": 85,
+      "type": "word",
+      "patterns": ["salz", "meersalz", "kochsalz", "jodsalz", "pfeffer", "öl", "essig", "senf", "ketchup", "mayonnaise", "pesto", "brühe", "zimt", "curry", "muskat", "nelken", "lorbeer", "lorbeerblätter", "kardamom", "safran", "knoblauchpulver", "zwiebelpulver"],
+      "exclude": ["salzstangen", "salzbrezeln", "salzgebäck"]
+    },
+    {
+      "category": "dairy",
+      "priority": 95,
+      "type": "contains",
+      "patterns": ["joghurt", "yoghurt", "milch", "sahne", "schlagsahne", "kochsahne", "saure sahne", "schmand", "crème fraîche", "creme fraiche", "quark", "magerquark", "speisequark", "skyr", "kefir", "buttermilch", "frischkäse", "mozzarella", "parmesan", "gouda", "emmentaler", "cheddar", "feta", "hirtenkäse", "camembert", "brie", "ricotta", "mascarpone", "halloumi", "butter", "margarine", "kräuterbutter", "tzatziki", "zaziki", "eier", "hühnereier"],
+      "exclude": ["kokosmilch", "hafermilch", "mandelmilch", "sojamilch", "erdnussbutter", "kakaobutter", "sheabutter", "schokolade", "milchbrötchen", "butterkeks", "buttercroissant", "butternuss", "sahnebonbon", "käsekuchen", "leberkäse", "käsegebäck"]
+    },
+    {
+      "category": "dairy",
+      "priority": 85,
+      "type": "suffix",
+      "patterns": ["käse", "joghurt", "milch", "sahne", "quark", "butter"],
+      "exclude": ["kokosmilch", "hafermilch", "mandelmilch", "sojamilch", "erdnussbutter", "leberkäse", "kakaobutter"]
+    },
+    {
+      "category": "dairy",
+      "priority": 80,
+      "type": "word",
+      "patterns": ["ei", "eier", "käse", "obatzda"],
+      "exclude": []
+    },
+    {
+      "category": "produce",
+      "priority": 92,
+      "type": "contains",
+      "patterns": ["eisbergsalat", "feldsalat", "kopfsalat", "rucola", "babyspinat", "spinat", "tomate", "tomaten", "cherrytomaten", "rispentomaten", "gurke", "salatgurke", "paprika", "zwiebel", "zwiebeln", "frühlingszwiebel", "schalotte", "knoblauch", "ingwer", "karotte", "karotten", "möhre", "möhren", "kartoffel", "kartoffeln", "süßkartoffel", "brokkoli", "blumenkohl", "zucchini", "aubergine", "kürbis", "hokkaido", "lauch", "porree", "sellerie", "staudensellerie", "radieschen", "kohlrabi", "rotkohl", "weißkohl", "wirsing", "rosenkohl", "spargel", "champignon", "champignons", "pilze", "pfifferlinge", "avocado", "zitrone", "zitronen", "limette", "limetten", "orange", "orangen", "mandarine", "apfel", "äpfel", "birne", "birnen", "banane", "bananen", "traube", "trauben", "weintrauben", "erdbeere", "erdbeeren", "himbeere", "himbeeren", "blaubeere", "heidelbeere", "brombeere", "kirsche", "kirschen", "pfirsich", "nektarine", "pflaume", "zwetschge", "mango", "ananas", "kiwi", "melone", "wassermelone", "petersilie", "schnittlauch", "koriander", "minze", "basilikum", "dill", "kresse", "sprossen", "erbsen", "zuckerschoten", "buschbohnen"],
+      "exclude": ["tiefkühl", "saft", "mark", "sauce", "soße", "dose", "getrocknet", "pulver", "chips", "kuchen", "marmelade", "essig", "tee", "joghurt", "tee", "bonbon", "eis", "schokolade"]
+    },
+    {
+      "category": "produce",
+      "priority": 75,
+      "type": "suffix",
+      "patterns": ["salat", "kohl", "rübe", "rüben", "beeren", "pilze", "äpfel", "tomaten", "kartoffeln", "zwiebeln"],
+      "exclude": ["nudelsalat", "kartoffelsalat", "fleischsalat", "heringssalat", "krautsalat", "rotkohl glas"]
+    },
+    {
+      "category": "bakery",
+      "priority": 90,
+      "type": "contains",
+      "patterns": ["brot", "brötchen", "toast", "toastbrot", "vollkornbrot", "mischbrot", "bauernbrot", "baguette", "ciabatta", "croissant", "brezel", "laugenstange", "laugengebäck", "semmel", "schrippe", "fladenbrot", "pita", "wrap", "wraps", "tortilla", "burger buns", "hotdog brötchen", "hefezopf", "rosinenbrötchen", "knäckebrot", "zwieback"],
+      "exclude": ["paniermehl", "semmelbrösel", "brotaufstrich"]
+    },
+    {
+      "category": "bakery",
+      "priority": 82,
+      "type": "suffix",
+      "patterns": ["brot", "brötchen", "semmel", "baguette", "croissant", "brezel"],
+      "exclude": ["brotaufstrich", "brotgewürz", "backmischung"]
+    },
+    {
+      "category": "meat",
+      "priority": 92,
+      "type": "contains",
+      "patterns": ["hähnchen", "hühnchen", "pute", "putenbrust", "hähnchenbrust", "hackfleisch", "rinderhack", "schweinehack", "rindfleisch", "schweinefleisch", "lamm", "kalb", "steak", "schnitzel", "gulasch", "geschnetzeltes", "filet", "speck", "bacon", "schinken", "kochschinken", "rohschinken", "salami", "wurst", "bratwurst", "currywurst", "wiener", "bockwurst", "leberwurst", "leberkäse", "fleischwurst", "lyoner", "frikadelle", "lachs", "räucherlachs", "forelle", "kabeljau", "seelachs", "garnele", "garnelen", "shrimps", "fisch", "hering", "matjes", "tofu", "seitan", "tempeh", "veganes hack"],
+      "exclude": ["tiefkühl", "dose", "brühe", "fischsauce"]
+    },
+    {
+      "category": "meat",
+      "priority": 82,
+      "type": "suffix",
+      "patterns": ["wurst", "schinken", "fleisch", "steak", "schnitzel", "filet", "lachs"],
+      "exclude": ["tiefkühl", "kokosfleisch", "fruchtfleisch"]
+    },
+    {
+      "category": "pantry",
+      "priority": 88,
+      "type": "contains",
+      "patterns": ["mehl", "weizenmehl", "dinkelmehl", "roggenmehl", "zucker", "puderzucker", "brauner zucker", "rohrzucker", "nudeln", "pasta", "spaghetti", "penne", "fusilli", "tagliatelle", "lasagne", "gnocchi", "reis", "basmatireis", "jasminreis", "risottoreis", "milchreis", "couscous", "bulgur", "quinoa", "haferflocken", "müsli", "cornflakes", "paniermehl", "semmelbrösel", "haferkleie", "grieß", "polenta", "bohnen", "erbsen dose", "kokosraspel", "backkakao", "kakao", "schokodrops", "kuvertüre", "gelatine", "tortenguss", "nüsse", "mandeln", "walnüsse", "haselnüsse", "cashews", "erdnüsse", "pistazien", "pinienkerne", "sonnenblumenkerne", "kürbiskerne", "sesam", "leinsamen", "chiasamen", "rosinen", "cranberries"],
+      "exclude": ["tiefkühl", "frisch", "milchreis becher"]
+    },
+    {
+      "category": "snacks",
+      "priority": 90,
+      "type": "contains",
+      "patterns": ["schokolade", "schokoriegel", "keks", "kekse", "butterkeks", "waffel", "kuchen", "gummibärchen", "fruchtgummi", "lakritz", "bonbon", "chips", "kartoffelchips", "nachos", "popcorn", "flips", "salzstangen", "salzbrezeln", "cräcker", "cracker", "studentenfutter", "müsliriegel", "proteinriegel", "kaffee", "espresso", "kaffeebohnen", "filterkaffee", "kaffeepads", "kaffeekapseln", "cappuccino", "tee", "schwarztee", "grüntee", "kräutertee", "früchtetee", "kamillentee", "pfefferminztee"],
+      "exclude": ["eistee", "backkakao", "kuchenform"]
+    },
+    {
+      "category": "household",
+      "priority": 95,
+      "type": "contains",
+      "patterns": ["toilettenpapier", "klopapier", "küchenrolle", "küchentücher", "taschentücher", "servietten", "feuchttücher", "spülmittel", "spülmaschinentabs", "geschirrspültabs", "klarspüler", "regeneriersalz", "waschmittel", "weichspüler", "fleckentferner", "allzweckreiniger", "badreiniger", "glasreiniger", "wc-reiniger", "entkalker", "scheuermilch", "schwamm", "spülschwamm", "müllbeutel", "mülltüten", "gefrierbeutel", "frischhaltefolie", "alufolie", "backpapier", "zahnpasta", "zahnbürste", "zahnseide", "mundspülung", "duschgel", "shampoo", "haarspülung", "seife", "handseife", "deo", "deodorant", "creme", "handcreme", "wattestäbchen", "wattepads", "tampons", "binden", "rasierer", "rasierklingen", "katzenstreu", "katzenfutter", "hundefutter", "kerze", "kerzen", "teelichter", "batterien", "glühbirne"],
+      "exclude": []
+    }
+  ]
+}

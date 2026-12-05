@@ -1,0 +1,16 @@
+services:
+  nomnom:
+    build: .
+    container_name: nomnom
+    restart: unless-stopped
+    ports:
+      - "4949:4949"
+    volumes:
+      - nomnom_data:/data
+    environment:
+      - NOMNOM_DB_PATH=/data/nomnom.db
+      # Optional: mount a directory with extra *.json categorizer rule files
+      # - NOMNOM_RULES_DIR=/rules
+
+volumes:
+  nomnom_data:
