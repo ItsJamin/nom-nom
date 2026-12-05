@@ -26,6 +26,6 @@ VOLUME ["/data"]
 EXPOSE 4949
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD python -c "import os, ssl, urllib.request; https = os.environ.get('NOMNOM_HTTPS', '').lower() in ('1','true','yes','on'); port = os.environ.get('PORT', '4949'); url = f'{\"https\" if https else \"http\"}://127.0.0.1:{port}/health'; ctx = ssl._create_unverified_context() if https else None; urllib.request.urlopen(url, timeout=3, context=ctx)" || exit 1
+  CMD python -c "import os, ssl, urllib.request; https = os.environ.get('NOMNOM_HTTPS', '').lower() in ('1','true','yes','on'); port = os.environ.get('PORT', '4949'); prefix = os.environ.get('NOMNOM_URL_PREFIX', '').rstrip('/'); url = f'{\"https\" if https else \"http\"}://127.0.0.1:{port}{prefix}/health'; ctx = ssl._create_unverified_context() if https else None; urllib.request.urlopen(url, timeout=3, context=ctx)" || exit 1
 
 CMD ["python", "entrypoint.py"]

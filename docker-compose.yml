@@ -11,6 +11,8 @@ services:
       - NOMNOM_DB_PATH=/data/nomnom.db
       # Set to true to serve HTTPS directly (required for PWA install on non-localhost origins)
       - NOMNOM_HTTPS=${NOMNOM_HTTPS:-false}
+      # Optional: for reverse proxy with subroute
+      # - NOMNOM_URL_PREFIX=/nomnom 
       # Optional: comma-separated LAN hostnames/IPs for auto-generated self-signed cert SANs
       # - NOMNOM_HTTPS_HOST=nomnom.local,192.168.1.50
       # Optional: mount custom certs (e.g. mkcert / Let's Encrypt) to /data/certs/cert.pem & key.pem
