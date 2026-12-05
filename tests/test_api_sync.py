@@ -230,3 +230,17 @@ def test_history_tracking_and_export(client):
     assert "Milch" in csv_text
 
 
+def test_entrypoint_https_helpers(tmp_path):
+    import entrypoint
+
+    assert entrypoint._is_truthy("true") is True
+    assert entrypoint._is_truthy("1") is True
+    assert entrypoint._is_truthy("false") is False
+    san = entrypoint._build_san_list("nomnom.local, 192.168.1.50")
+    assert "DNS:localhost" in san
+    assert "IP:127.0.0.1" in san
+    assert "DNS:nomnom.local" in san
+    assert "IP:192.168.1.50" in san
+
+
+

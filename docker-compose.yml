@@ -9,6 +9,13 @@ services:
       - nomnom_data:/data
     environment:
       - NOMNOM_DB_PATH=/data/nomnom.db
+      # Set to true to serve HTTPS directly (required for PWA install on non-localhost origins)
+      - NOMNOM_HTTPS=${NOMNOM_HTTPS:-false}
+      # Optional: comma-separated LAN hostnames/IPs for auto-generated self-signed cert SANs
+      # - NOMNOM_HTTPS_HOST=nomnom.local,192.168.1.50
+      # Optional: mount custom certs (e.g. mkcert / Let's Encrypt) to /data/certs/cert.pem & key.pem
+      # - NOMNOM_SSL_CERT=/data/certs/cert.pem
+      # - NOMNOM_SSL_KEY=/data/certs/key.pem
       # Optional: mount a directory with extra *.json categorizer rule files
       # - NOMNOM_RULES_DIR=/rules
 

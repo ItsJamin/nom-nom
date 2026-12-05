@@ -816,6 +816,12 @@ svg {
   transition: opacity 0.15s, background 0.15s;
 }
 
+.step-item > div {
+  white-space: pre-line;
+  word-break: break-word;
+  line-height: 1.5;
+}
+
 .step-item.done {
   opacity: 0.55;
 }
@@ -866,6 +872,25 @@ svg {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.modal.modal-wide {
+  max-width: 760px;
+  max-height: 92dvh;
+}
+
+@media (max-width: 640px) {
+  .modal-backdrop:has(.modal-wide) {
+    padding: 0;
+    align-items: flex-end;
+  }
+
+  .modal.modal-wide {
+    max-width: 100%;
+    height: 94dvh;
+    max-height: 94dvh;
+    border-radius: 18px 18px 0 0;
+  }
 }
 
 .modal-head {
@@ -944,6 +969,72 @@ svg {
 
 .editor-row .name-box {
   flex: 1;
+}
+
+.textarea-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 11px;
+  padding: 10px 12px;
+  transition: border-color 0.15s;
+}
+
+.textarea-block:focus-within {
+  border-color: var(--green);
+}
+
+.textarea-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-muted);
+}
+
+.auto-textarea {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  resize: vertical;
+  line-height: 1.5;
+  min-height: 88px;
+  padding: 2px 0;
+  overflow-y: hidden;
+}
+
+.step-editor-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  transition: border-color 0.15s;
+}
+
+.step-editor-card:focus-within {
+  border-color: var(--green);
+}
+
+.step-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.step-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.step-textarea {
+  min-height: 96px;
 }
 
 /* Manager Rows */

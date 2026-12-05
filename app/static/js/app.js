@@ -793,7 +793,7 @@ class App {
       const d = m.draft;
       return `
         <div class="modal-backdrop" data-close-modal="1">
-          <form id="modal-recipe-form" class="modal">
+          <form id="modal-recipe-form" class="modal modal-wide">
             <div class="modal-head">
               ${svgIcon("chef", "icon")}
               <button type="button" class="icon-btn" data-close-modal="1">${svgIcon("x", "icon-sm")}</button>
@@ -803,9 +803,11 @@ class App {
                 ${svgIcon("book", "icon-sm")}
                 <input id="re-title" type="text" required value="${esc(d.title)}">
               </div>
-              <div class="input-wrap">
-                ${svgIcon("alignLeft", "icon-sm")}
-                <textarea id="re-desc" rows="2">${esc(d.description)}</textarea>
+              <div class="textarea-block">
+                <div class="textarea-block-head">
+                  ${svgIcon("alignLeft", "icon-sm")}
+                </div>
+                <textarea id="re-desc" class="auto-textarea" rows="3">${esc(d.description)}</textarea>
               </div>
               <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
                 <div class="input-wrap">
@@ -854,16 +856,20 @@ class App {
                 ${svgIcon("list", "icon-sm")}
                 <button type="button" id="re-add-step" class="icon-btn" style="width:32px;height:32px;">${svgIcon("plus", "icon-sm")}</button>
               </div>
-              <div id="re-step-list" style="display:flex;flex-direction:column;gap:6px;">
+              <div id="re-step-list" style="display:flex;flex-direction:column;gap:8px;">
                 ${d.steps
                   .map(
                     (step, idx) => `
-                  <div class="editor-row">
-                    <span class="step-num" style="width:24px;height:24px;font-size:0.78rem;">${idx + 1}</span>
-                    <div class="input-wrap name-box" style="min-height:38px;">
-                      <textarea data-re-step="${idx}" rows="2">${esc(step)}</textarea>
+                  <div class="step-editor-card">
+                    <div class="step-editor-head">
+                      <span class="step-num" style="width:26px;height:26px;font-size:0.8rem;">${idx + 1}</span>
+                      <div class="step-editor-actions">
+                        <button type="button" class="icon-btn" style="width:30px;height:30px;" data-re-step-up="${idx}" ${idx === 0 ? "disabled" : ""}>${svgIcon("arrowUp", "icon-sm")}</button>
+                        <button type="button" class="icon-btn" style="width:30px;height:30px;" data-re-step-down="${idx}" ${idx === d.steps.length - 1 ? "disabled" : ""}>${svgIcon("arrowDown", "icon-sm")}</button>
+                        <button type="button" class="icon-btn" style="width:30px;height:30px;" data-re-del-step="${idx}">${svgIcon("x", "icon-sm")}</button>
+                      </div>
                     </div>
-                    <button type="button" class="icon-btn" style="width:34px;height:34px;" data-re-del-step="${idx}">${svgIcon("x", "icon-sm")}</button>
+                    <textarea class="auto-textarea step-textarea" data-re-step="${idx}" rows="3">${esc(step)}</textarea>
                   </div>
                 `
                   )
@@ -1468,6 +1474,15 @@ class App {
     }
 
     if (m.type === "recipeEditor") {
+      const resizeArea = (el) => {
+        el.style.height = "auto";
+        el.style.height = `${el.scrollHeight}px`;
+      };
+      this.root.querySelectorAll(".auto-textarea").forEach((ta) => {
+        resizeArea(ta);
+        ta.addEventListener("input", () => resizeArea(ta));
+      });
+
       document.getElementById("re-add-ing")?.addEventListener("click", () => {
         this._syncRecipeDraftFromDom();
         m.draft.ingredients.push({ amount: "", unit: "", name: "" });
@@ -1485,6 +1500,26 @@ class App {
         this._syncRecipeDraftFromDom();
         m.draft.steps.push("");
         this.render();
+      });
+      this.root.querySelectorAll("[data-re-step-up]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          this._syncRecipeDraftFromDom();
+          const idx = Number(btn.dataset.reStepUp);
+          if (idx > 0) {
+            [m.draft.steps[idx - 1], m.draft.steps[idx]] = [m.draft.steps[idx], m.draft.steps[idx - 1]];
+            this.render();
+          }
+        });
+      });
+      this.root.querySelectorAll("[data-re-step-down]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          this._syncRecipeDraftFromDom();
+          const idx = Number(btn.dataset.reStepDown);
+          if (idx < m.draft.steps.length - 1) {
+            [m.draft.steps[idx], m.draft.steps[idx + 1]] = [m.draft.steps[idx + 1], m.draft.steps[idx]];
+            this.render();
+          }
+        });
       });
       this.root.querySelectorAll("[data-re-del-step]").forEach((btn) => {
         btn.addEventListener("click", () => {

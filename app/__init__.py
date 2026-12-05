@@ -2,6 +2,7 @@
 
 import os
 from flask import Flask
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .categorizer import Categorizer
 from .db import close_db, init_db
@@ -11,6 +12,7 @@ from .routes import bp
 def create_app(test_config: dict | None = None) -> Flask:
     """Create and configure the NomNom Flask application."""
     app = Flask(__name__, static_folder="static", static_url_path="/static")
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     default_db_path = os.environ.get(
         "NOMNOM_DB_PATH",
