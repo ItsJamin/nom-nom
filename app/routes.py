@@ -327,6 +327,11 @@ def _add_grocery_entry(
 # ---------------------------------------------------------------------------
 
 
+def _cookie_path() -> str:
+    prefix = request.script_root.rstrip("/")
+    return f"{prefix}/" if prefix else "/"
+
+
 @bp.get("/health")
 def health():
     return jsonify({"status": "ok"})
@@ -336,20 +341,42 @@ def health():
 def service_worker():
     resp = make_response(send_from_directory(current_app.static_folder, "sw.js"))
     resp.headers["Cache-Control"] = "no-cache"
-    resp.headers["Service-Worker-Allowed"] = "/"
+    resp.headers["Service-Worker-Allowed"] = _cookie_path()
     return resp
 
 
 @bp.get("/manifest.webmanifest")
 def manifest():
-    resp = make_response(send_from_directory(current_app.static_folder, "manifest.webmanifest"))
-    resp.headers["Content-Type"] = "application/manifest+json"
+    manifest_path = f"{current_app.static_folder}/manifest.webmanifest"
+    with open(manifest_path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    prefix = request.script_root.rstrip("/")
+    if prefix:
+        data["start_url"] = f"{prefix}/"
+        data["scope"] = f"{prefix}/"
+        for icon in data.get("icons", []):
+            src = str(icon.get("src") or "").lstrip("./")
+            if src and not src.startswith("/"):
+                icon["src"] = f"{prefix}/{src}"
+    resp = make_response(json.dumps(data, ensure_ascii=False, indent=2))
+    resp.headers["Content-Type"] = "application/manifest+json; charset=utf-8"
+    resp.headers["Cache-Control"] = "no-cache"
     return resp
 
 
 @bp.get("/")
 def index():
-    return send_from_directory(current_app.static_folder, "index.html")
+    index_path = f"{current_app.static_folder}/index.html"
+    prefix = request.script_root.rstrip("/")
+    if not prefix:
+        return send_from_directory(current_app.static_folder, "index.html")
+    with open(index_path, "r", encoding="utf-8") as f:
+        html = f.read()
+    html = html.replace("<head>", f'<head>\n  <base href="{prefix}/">', 1)
+    resp = make_response(html)
+    resp.headers["Content-Type"] = "text/html; charset=utf-8"
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
 
 
 # ---------------------------------------------------------------------------
@@ -397,7 +424,7 @@ def auth_register():
         secure=request.is_secure,
         samesite="Lax",
         max_age=90 * 24 * 60 * 60,
-        path="/",
+        path=_cookie_path(),
     )
     return resp
 
@@ -427,7 +454,7 @@ def auth_login():
         secure=request.is_secure,
         samesite="Lax",
         max_age=90 * 24 * 60 * 60,
-        path="/",
+        path=_cookie_path(),
     )
     return resp
 
@@ -438,7 +465,7 @@ def auth_logout():
     if token:
         delete_session(token)
     resp = make_response(jsonify({"ok": True}))
-    resp.delete_cookie(SESSION_COOKIE_NAME, path="/")
+    resp.delete_cookie(SESSION_COOKIE_NAME, path=_cookie_path())
     return resp
 
 

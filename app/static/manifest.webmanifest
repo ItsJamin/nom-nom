@@ -1,26 +1,26 @@
 {
   "name": "NomNom",
   "short_name": "NomNom",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#FAF8F3",
   "theme_color": "#3D7A4A",
   "icons": [
     {
-      "src": "/static/icons/icon.svg",
+      "src": "static/icons/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "/static/icons/icon-192.png",
+      "src": "static/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/static/icons/icon-512.png",
+      "src": "static/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

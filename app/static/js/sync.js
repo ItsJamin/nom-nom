@@ -1,5 +1,6 @@
 // Offline-first state store, outbox queue, delta sync, and SSE live listener
 
+import { appUrl } from "./base.js";
 import { ClientCategorizer, mergeAmounts, normalizeUnit } from "./categorizer.js";
 import {
   clearAllStores,
@@ -91,7 +92,7 @@ export class SyncStore {
 
   async refreshRules() {
     try {
-      const res = await fetch("/api/categorizer/rules");
+      const res = await fetch(appUrl("api/categorizer/rules"));
       if (res.ok) {
         const data = await res.json();
         const ruleSets = data.ruleSets || [];
@@ -105,7 +106,7 @@ export class SyncStore {
 
   async checkAuthAndSync() {
     try {
-      const res = await fetch("/api/auth/me");
+      const res = await fetch(appUrl("api/auth/me"));
       if (res.ok) {
         this.online = true;
         const data = await res.json();
@@ -142,7 +143,7 @@ export class SyncStore {
   }
 
   async login(mode, username, password) {
-    const endpoint = mode === "register" ? "/api/auth/register" : "/api/auth/login";
+    const endpoint = appUrl(mode === "register" ? "api/auth/register" : "api/auth/login");
     const res = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -165,7 +166,7 @@ export class SyncStore {
   async logout() {
     this.disconnectSSE();
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      await fetch(appUrl("api/auth/logout"), { method: "POST" });
     } catch {
       // Ignore network errors on logout
     }
@@ -182,7 +183,7 @@ export class SyncStore {
   connectSSE() {
     if (!this.user || !navigator.onLine) return;
     if (this.sse) return;
-    const es = new EventSource("/api/events");
+    const es = new EventSource(appUrl("api/events"));
     const schedulePull = () => {
       clearTimeout(this._pullTimer);
       this._pullTimer = setTimeout(() => this.pull(), 150);
@@ -250,7 +251,7 @@ export class SyncStore {
   async pushOutbox() {
     if (!this.outbox.length) return;
     const batch = [...this.outbox];
-    const res = await fetch("/api/sync/push", {
+    const res = await fetch(appUrl("api/sync/push"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ops: batch }),
@@ -294,7 +295,7 @@ export class SyncStore {
   async pull(fullReset = false) {
     if (!this.user || !navigator.onLine) return;
     const since = fullReset ? 0 : (await getMeta("lastSyncAt")) || 0;
-    const res = await fetch(`/api/sync/pull?since=${since}`);
+    const res = await fetch(appUrl(`api/sync/pull?since=${since}`));
     if (res.status === 401) {
       await this.logout();
       return;
@@ -629,7 +630,7 @@ export class SyncStore {
 
   async saveCategory({ id = null, icon, color }) {
     if (!navigator.onLine) return;
-    const url = id ? `/api/categories/${encodeURIComponent(id)}` : "/api/categories";
+    const url = appUrl(id ? `api/categories/${encodeURIComponent(id)}` : "api/categories");
     const method = id ? "PUT" : "POST";
     const res = await fetch(url, {
       method,
@@ -674,7 +675,7 @@ export class SyncStore {
   async importRecipeJson(rawJson) {
     const parsed = typeof rawJson === "string" ? JSON.parse(rawJson) : rawJson;
     if (navigator.onLine) {
-      const res = await fetch("/api/recipes", {
+      const res = await fetch(appUrl("api/recipes"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(parsed),

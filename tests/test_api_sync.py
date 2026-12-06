@@ -243,4 +243,63 @@ def test_entrypoint_https_helpers(tmp_path):
     assert "IP:192.168.1.50" in san
 
 
+def test_subpath_reverse_proxy_prefix(tmp_path):
+    # 1. Explicit NOMNOM_URL_PREFIX / BASE_PATH (handles both unstripped and stripped proxy paths)
+    app = create_app(
+        {
+            "TESTING": True,
+            "DATABASE_PATH": str(tmp_path / "prefix.db"),
+            "BASE_PATH": "/example_prefix/",
+        }
+    )
+    c = app.test_client()
+
+    # Unstripped prefix requests
+    assert c.get("/example_prefix/health").get_json() == {"status": "ok"}
+    html_res = c.get("/example_prefix/")
+    assert html_res.status_code == 200
+    assert b'<base href="/example_prefix/">' in html_res.data
+
+    manifest = c.get("/example_prefix/manifest.webmanifest").get_json()
+    assert manifest["start_url"] == "/example_prefix/"
+    assert manifest["scope"] == "/example_prefix/"
+    assert manifest["icons"][0]["src"] == "/example_prefix/static/icons/icon.svg"
+
+    sw = c.get("/example_prefix/sw.js")
+    assert sw.status_code == 200
+    assert sw.headers.get("Service-Worker-Allowed") == "/example_prefix/"
+
+    assert c.get("/example_prefix/static/js/base.js").status_code == 200
+
+    # Auth cookie scoped to prefix & works with stripped or unstripped path
+    reg = c.post("/example_prefix/api/auth/register", json={"username": "ProxyUser", "password": "secret"})
+    assert reg.status_code == 201
+    set_cookie = reg.headers.get("Set-Cookie", "")
+    assert "Path=/example_prefix/" in set_cookie
+
+    # Unstripped request via test client (sends Path=/example_prefix/ cookie automatically)
+    me_prefixed = c.get("/example_prefix/api/auth/me")
+    assert me_prefixed.status_code == 200
+    assert me_prefixed.get_json()["authenticated"] is True
+
+    # Stripped prefix request (proxy removed /example_prefix before forwarding, preserving Cookie header)
+    c_stripped = app.test_client(use_cookies=False)
+    me_stripped = c_stripped.get("/api/auth/me", headers={"Cookie": set_cookie.split(";", 1)[0]})
+    assert me_stripped.status_code == 200
+    assert me_stripped.get_json()["authenticated"] is True
+
+    # 2. Proxy without BASE_PATH config, sending X-Forwarded-Prefix header
+    app2 = create_app({"TESTING": True, "DATABASE_PATH": str(tmp_path / "xfp.db")})
+    c2 = app2.test_client()
+    hdrs = {"X-Forwarded-Prefix": "/example_prefix", "X-Forwarded-Proto": "https"}
+    idx2 = c2.get("/", headers=hdrs)
+    assert b'<base href="/example_prefix/">' in idx2.data
+    man2 = c2.get("/manifest.webmanifest", headers=hdrs).get_json()
+    assert man2["start_url"] == "/example_prefix/"
+    assert man2["scope"] == "/example_prefix/"
+    sw2 = c2.get("/sw.js", headers=hdrs)
+    assert sw2.headers.get("Service-Worker-Allowed") == "/example_prefix/"
+
+
+
 

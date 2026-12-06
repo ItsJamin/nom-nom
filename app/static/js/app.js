@@ -1,9 +1,10 @@
+import { APP_BASE_PATH, appUrl } from "./base.js";
 import { formatAmount, normalizeUnit } from "./categorizer.js";
 import { CATEGORY_COLOR_PALETTE, CATEGORY_PATHS, categoryBadge, svgIcon } from "./icons.js";
 import { SyncStore } from "./sync.js";
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/sw.js").catch(() => {});
+  navigator.serviceWorker.register(appUrl("sw.js"), { scope: APP_BASE_PATH }).catch(() => {});
 }
 
 const QUICK_UNITS = ["", "g", "kg", "ml", "l"];
@@ -127,7 +128,7 @@ class App {
       <div class="auth-shell">
         <form id="auth-form" class="card auth-card">
           <div class="auth-logo">
-            <img src="/static/icons/icon.svg" alt="NomNom">
+            <img src="${appUrl("static/icons/icon.svg")}" alt="NomNom">
           </div>
           <div class="auth-mode-tabs">
             <button type="button" class="auth-mode-btn ${mode === "login" ? "active" : ""}" data-auth-mode="login">
@@ -208,7 +209,7 @@ class App {
       <header class="topbar">
         <div class="topbar-inner">
           <div class="brand">
-            <img class="brand-mark" src="/static/icons/icon.svg" alt="NomNom">
+            <img class="brand-mark" src="${appUrl("static/icons/icon.svg")}" alt="NomNom">
             <span>NomNom</span>
           </div>
           <nav class="desktop-nav">
@@ -487,7 +488,7 @@ class App {
           ${svgIcon("arrowLeft", "icon")}
         </button>
         <div class="detail-actions">
-          <a href="/api/recipes/${encodeURIComponent(recipe.id)}/export" class="icon-btn" download>
+          <a href="${appUrl(`api/recipes/${encodeURIComponent(recipe.id)}/export`)}" class="icon-btn" download>
             ${svgIcon("download", "icon-sm")}
           </a>
           <button type="button" id="btn-recipe-edit" class="icon-btn">
@@ -964,10 +965,10 @@ class App {
             </div>
             <div class="modal-body">
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-                <a href="/api/history/export?format=json" class="btn btn-soft" style="height:64px;text-decoration:none;" download>
+                <a href="${appUrl("api/history/export?format=json")}" class="btn btn-soft" style="height:64px;text-decoration:none;" download>
                   ${svgIcon("code", "icon-lg")}
                 </a>
-                <a href="/api/history/export?format=csv" class="btn btn-soft" style="height:64px;text-decoration:none;" download>
+                <a href="${appUrl("api/history/export?format=csv")}" class="btn btn-soft" style="height:64px;text-decoration:none;" download>
                   ${svgIcon("list", "icon-lg")}
                 </a>
               </div>
@@ -1621,29 +1622,6 @@ class App {
         }
         this.showToast(true);
       });
-    }
-
-    if (m.type === "exportHistory") {
-      return `
-        <div class="modal-backdrop" data-close-modal="1">
-          <div class="modal">
-            <div class="modal-head">
-              ${svgIcon("clock", "icon")}
-              <button type="button" class="icon-btn" data-close-modal="1">${svgIcon("x", "icon-sm")}</button>
-            </div>
-            <div class="modal-body">
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-                <a href="/api/history/export?format=json" class="btn btn-soft" style="height:64px;text-decoration:none;" download>
-                  ${svgIcon("code", "icon-lg")}
-                </a>
-                <a href="/api/history/export?format=csv" class="btn btn-soft" style="height:64px;text-decoration:none;" download>
-                  ${svgIcon("list", "icon-lg")}
-                </a>
-              </div>
-            </div>
-          </div>
-        </div>
-      `;
     }
 
     if (m.type === "categoryEditor") {

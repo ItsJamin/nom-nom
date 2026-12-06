@@ -1,17 +1,28 @@
-const CACHE_NAME = "nomnom-shell-v1";
+const CACHE_NAME = "nomnom-shell-v2";
+const BASE_URL = new URL("./", self.location.href);
+const BASE_PATH = BASE_URL.pathname; // "/" or "/example_prefix/"
+
+function assetPath(relPath) {
+  return new URL(relPath, BASE_URL).pathname;
+}
+
 const SHELL_ASSETS = [
-  "/",
-  "/manifest.webmanifest",
-  "/static/css/style.css",
-  "/static/js/icons.js",
-  "/static/js/db.js",
-  "/static/js/categorizer.js",
-  "/static/js/sync.js",
-  "/static/js/app.js",
-  "/static/icons/icon.svg",
-  "/static/icons/icon-192.png",
-  "/static/icons/icon-512.png",
+  BASE_PATH,
+  assetPath("manifest.webmanifest"),
+  assetPath("static/css/style.css"),
+  assetPath("static/js/base.js"),
+  assetPath("static/js/icons.js"),
+  assetPath("static/js/db.js"),
+  assetPath("static/js/categorizer.js"),
+  assetPath("static/js/sync.js"),
+  assetPath("static/js/app.js"),
+  assetPath("static/icons/icon.svg"),
+  assetPath("static/icons/icon-192.png"),
+  assetPath("static/icons/icon-512.png"),
 ];
+
+const API_PREFIX = assetPath("api/");
+const RULES_PATH = assetPath("api/categorizer/rules");
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -34,7 +45,7 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
 
-  if (url.pathname === "/api/categorizer/rules") {
+  if (url.pathname === RULES_PATH) {
     event.respondWith(
       fetch(req)
         .then((res) => {
@@ -49,21 +60,21 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (url.pathname.startsWith("/api/")) {
+  if (url.pathname.startsWith(API_PREFIX)) {
     return;
   }
 
-  if (req.mode === "navigate" || url.pathname === "/") {
+  if (req.mode === "navigate" || url.pathname === BASE_PATH || url.pathname === BASE_PATH.replace(/\/$/, "")) {
     event.respondWith(
       fetch(req)
         .then((res) => {
           if (res.ok) {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put("/", copy));
+            caches.open(CACHE_NAME).then((c) => c.put(BASE_PATH, copy));
           }
           return res;
         })
-        .catch(() => caches.match("/"))
+        .catch(() => caches.match(BASE_PATH))
     );
     return;
   }
