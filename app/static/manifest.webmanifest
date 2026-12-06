@@ -3,7 +3,7 @@
   "short_name": "NomNom",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "background_color": "#FAF8F3",
   "theme_color": "#3D7A4A",
   "icons": [
