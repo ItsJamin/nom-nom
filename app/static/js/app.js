@@ -37,10 +37,12 @@ class App {
 
       // Recipes
       recipeSearch: "",
+      activeTags: [],
       selectedRecipeId: null,
       recipeServings: null,
       doneSteps: new Set(),
       armedDeleteRecipeId: null,
+      newTagInput: "",
 
       // Manager
       managerSubTab: "items", // 'items' | 'categories'
@@ -405,12 +407,18 @@ class App {
     const qty = formatAmount(entry.amount);
     const hasQty = qty !== "" || entry.unit !== "";
     const qtyLabel = [qty, entry.unit].filter(Boolean).join(" ");
+    const recipeTag = entry.recipeName ? `
+      <span class="recipe-source-tag">${svgIcon("chef", "icon-sm")} ${esc(entry.recipeName)}</span>
+    ` : "";
     return `
       <div class="grocery-row ${entry.checked ? "checked" : ""}">
         <button type="button" class="check-circle" data-toggle-entry="${esc(entry.id)}">
           ${svgIcon("check", "icon-sm")}
         </button>
-        <div class="grocery-name" data-toggle-entry="${esc(entry.id)}">${esc(entry.itemName)}</div>
+        <div class="grocery-name-wrap">
+          <div class="grocery-name" data-toggle-entry="${esc(entry.id)}">${esc(entry.itemName)}</div>
+          ${recipeTag}
+        </div>
         <button type="button" class="qty-pill ${hasQty ? "" : "empty"}" data-edit-entry="${esc(entry.id)}">
           ${hasQty ? esc(qtyLabel) : svgIcon("edit", "icon-sm")}
         </button>
@@ -422,6 +430,32 @@ class App {
   // Tab 2: Recipes
   // -------------------------------------------------------------------------
 
+  getAllTags() {
+    const tagCounts = new Map();
+    for (const r of this.store.recipes) {
+      for (const t of (r.tags || [])) {
+        tagCounts.set(t, (tagCounts.get(t) || 0) + 1);
+      }
+    }
+    return Array.from(tagCounts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([tag, count]) => ({ tag, count }));
+  }
+
+  getFilteredRecipes() {
+    const q = this.state.recipeSearch.trim().toLowerCase();
+    let filtered = this.store.recipes;
+    if (this.state.activeTags.length > 0) {
+      filtered = filtered.filter((r) =>
+        this.state.activeTags.every((at) => (r.tags || []).includes(at))
+      );
+    }
+    if (q) {
+      filtered = filtered.filter((r) => r.title.toLowerCase().includes(q));
+    }
+    return filtered.sort((a, b) => a.title.localeCompare(b.title));
+  }
+
   renderRecipesTab() {
     if (this.state.selectedRecipeId) {
       const recipe = this.store.recipes.find((r) => r.id === this.state.selectedRecipeId);
@@ -429,10 +463,8 @@ class App {
       this.state.selectedRecipeId = null;
     }
 
-    const q = this.state.recipeSearch.trim().toLowerCase();
-    const filtered = this.store.recipes
-      .filter((r) => !q || r.title.toLowerCase().includes(q))
-      .sort((a, b) => a.title.localeCompare(b.title));
+    const filtered = this.getFilteredRecipes();
+    const allTags = this.getAllTags();
 
     return `
       <div class="toolbar">
@@ -448,6 +480,23 @@ class App {
         </button>
       </div>
       ${
+        allTags.length > 0
+          ? `<div class="tag-filter-bar">
+              ${allTags.map((t) => {
+                const active = this.state.activeTags.includes(t.tag);
+                return `
+                  <button type="button" class="tag-chip tag-filter ${active ? "active" : ""}" data-tag-filter="${esc(t.tag)}">
+                    ${esc(t.tag)}
+                    <span class="tag-chip-count">${t.count}</span>
+                    ${active ? svgIcon("x", "icon-sm") : ""}
+                  </button>
+                `;
+              }).join("")}
+              ${this.state.activeTags.length > 0 ? `<button type="button" class="tag-chip tag-filter-clear" data-clear-tags>Clear</button>` : ""}
+            </div>`
+          : ""
+      }
+      ${
         filtered.length === 0
           ? `<div class="card empty-state">${svgIcon("chef", "icon-lg")}</div>`
           : `
@@ -455,13 +504,19 @@ class App {
             ${filtered
               .map((r) => {
                 const totalMin = (r.prepMinutes || 0) + (r.cookMinutes || 0);
+                const coverUrl = r.coverFilename ? appUrl(`api/covers/${encodeURIComponent(r.coverFilename)}`) : null;
+                const tagsHtml = (r.tags || []).slice(0, 2).map(t => `<span class="tag-chip tag-recipe">${esc(t)}</span>`).join("");
                 return `
-                  <button type="button" class="card recipe-card" data-open-recipe="${esc(r.id)}">
-                    <div class="recipe-card-title">${esc(r.title)}</div>
-                    <div class="recipe-meta">
-                      <span class="meta-badge">${svgIcon("utensils", "icon-sm")} ${r.servings || 2}</span>
-                      ${totalMin > 0 ? `<span class="meta-badge">${svgIcon("clock", "icon-sm")} ${totalMin}′</span>` : ""}
-                      <span class="meta-badge">${svgIcon("list", "icon-sm")} ${(r.ingredients || []).length}</span>
+                  <button type="button" class="card recipe-card ${coverUrl ? "has-cover" : ""}" data-open-recipe="${esc(r.id)}">
+                    ${coverUrl ? `<div class="recipe-card-cover" style="background-image: url('${coverUrl}')"></div>` : `<div class="recipe-card-cover recipe-card-cover-empty">${svgIcon("chef", "icon-lg")}</div>`}
+                    <div class="recipe-card-content">
+                      <div class="recipe-card-title">${esc(r.title)}</div>
+                      <div class="recipe-card-tags">${tagsHtml}</div>
+                      <div class="recipe-meta">
+                        <span class="meta-badge">${svgIcon("utensils", "icon-sm")} ${r.servings || 2}</span>
+                        ${totalMin > 0 ? `<span class="meta-badge">${svgIcon("clock", "icon-sm")} ${totalMin}′</span>` : ""}
+                        <span class="meta-badge">${svgIcon("list", "icon-sm")} ${(r.ingredients || []).length}</span>
+                      </div>
                     </div>
                   </button>
                 `;
@@ -479,6 +534,7 @@ class App {
     const scale = activeServings / baseServings;
     const armed = this.state.armedDeleteRecipeId === recipe.id;
     const totalMin = (recipe.prepMinutes || 0) + (recipe.cookMinutes || 0);
+    const coverUrl = recipe.coverFilename ? appUrl(`api/covers/${encodeURIComponent(recipe.coverFilename)}`) : null;
 
     const catMap = this.store.getCategoryMap();
 
@@ -500,14 +556,30 @@ class App {
         </div>
       </div>
 
+      ${coverUrl ? `<div class="recipe-cover-hero" style="background-image: url('${coverUrl}')">
+        <div class="recipe-cover-overlay"></div>
+        <div class="recipe-cover-hero-content">
+          <h1 class="cover-title">${esc(recipe.title)}</h1>
+          ${recipe.description ? `<p class="cover-desc">${esc(recipe.description)}</p>` : ""}
+          <div class="cover-actions">
+            ${recipe.coverFilename ? `<button type="button" id="btn-remove-cover" class="icon-btn">${svgIcon("trash", "icon-sm")}</button>` : ""}
+          </div>
+        </div>
+      </div>` : ""}
+
       <div class="card detail-card">
-        <h2 class="detail-title">${esc(recipe.title)}</h2>
-        ${recipe.description ? `<p class="detail-desc">${esc(recipe.description)}</p>` : ""}
+        ${!coverUrl ? `<h2 class="detail-title">${esc(recipe.title)}</h2>` : ""}
+        ${!coverUrl && recipe.description ? `<p class="detail-desc">${esc(recipe.description)}</p>` : ""}
         <div class="recipe-meta" style="margin-bottom:14px;">
           ${recipe.prepMinutes ? `<span class="meta-badge">${svgIcon("clock", "icon-sm")} ${recipe.prepMinutes}′</span>` : ""}
           ${recipe.cookMinutes ? `<span class="meta-badge">${svgIcon("flame", "icon-sm")} ${recipe.cookMinutes}′</span>` : ""}
           ${!recipe.prepMinutes && !recipe.cookMinutes && totalMin ? `<span class="meta-badge">${svgIcon("clock", "icon-sm")} ${totalMin}′</span>` : ""}
         </div>
+
+        ${(recipe.tags || []).length > 0 ? `
+        <div class="recipe-tags-detail">
+          ${(recipe.tags || []).map(t => `<span class="tag-chip tag-recipe">${esc(t)}</span>`).join("")}
+        </div>` : ""}
 
         <div class="servings-bar">
           <div class="stepper">
@@ -755,6 +827,7 @@ class App {
 
     if (m.type === "recipeToCart") {
       const catMap = this.store.getCategoryMap();
+      const recipeName = m.recipeTitle || "";
       return `
         <div class="modal-backdrop" data-close-modal="1">
           <div class="modal">
@@ -762,6 +835,7 @@ class App {
               ${svgIcon("cartPlus", "icon")}
               <button type="button" class="icon-btn" data-close-modal="1">${svgIcon("x", "icon-sm")}</button>
             </div>
+            ${recipeName ? `<div class="recipe-to-cart-header">${svgIcon("chef", "icon-sm")} <strong>${esc(recipeName)}</strong></div>` : ""}
             <div class="modal-body">
               ${m.items
                 .map((ing, idx) => {
@@ -773,6 +847,7 @@ class App {
                       ${categoryBadge(cat, true)}
                       ${qtyText ? `<span class="qty-pill">${esc(qtyText)}</span>` : ""}
                       <span style="flex:1;">${esc(ing.name)}</span>
+                      ${recipeName ? `<span class="recipe-source-tag">${svgIcon("chef", "icon-sm")} ${esc(recipeName)}</span>` : ""}
                     </label>
                   `;
                 })
@@ -823,6 +898,49 @@ class App {
                   ${svgIcon("flame", "icon-sm")}
                   <input id="re-cook" type="number" min="0" value="${d.cookMinutes ?? ""}">
                 </div>
+              </div>
+
+              <div class="recipe-meta" style="margin-bottom:12px;">
+                ${(d.tags || []).length > 0 ? `
+                <div class="recipe-editor-tags">
+                  ${(d.tags || []).map((t, idx) => `
+                    <span class="tag-chip tag-recipe tag-removeable">
+                      ${esc(t)}
+                      <button type="button" class="tag-remove-btn" data-re-del-tag="${idx}">${svgIcon("x", "icon-sm")}</button>
+                    </span>
+                  `).join("")}
+                </div>` : ""}
+                <div class="recipe-tags-input-row">
+                  <div class="input-wrap tag-input-wrap">
+                    ${svgIcon("tag", "icon-sm")}
+                    <input id="re-tag-input" type="text" list="recipe-tag-datalist">
+                  </div>
+                  <button type="button" id="re-add-tag" class="icon-btn" style="width:34px;height:34px;">
+                    ${svgIcon("plus", "icon-sm")}
+                  </button>
+                </div>
+                <datalist id="recipe-tag-datalist">
+                  ${this.getAllTags().map(t => `<option value="${esc(t.tag)}">`).join("")}
+                </datalist>
+              </div>
+
+              <div class="recipe-meta" style="margin-bottom:12px;">
+                ${d.coverFilename ? `
+                <div class="recipe-editor-cover-info" style="display:flex;align-items:center;gap:6px;">
+                  ${svgIcon("image", "icon-sm")}
+                  <span style="font-size:0.85rem;color:var(--text-muted);word-break:break-all;">${esc(d.coverFilename)}</span>
+                  <label class="icon-btn" for="re-cover-upload" style="width:28px;height:28px;">
+                    ${svgIcon("edit", "icon-sm")}
+                  </label>
+                  <button type="button" id="re-remove-cover" class="icon-btn" style="width:28px;height:28px;">
+                    ${svgIcon("trash", "icon-sm")}
+                  </button>
+                  <input type="file" accept="image/png,image/jpeg,image/webp" id="re-cover-upload" style="display:none;">
+                </div>` : `
+                <label class="cover-upload-zone" for="re-cover-upload-new">
+                  ${svgIcon("image", "icon-lg")}
+                  <input type="file" accept="image/png,image/jpeg,image/webp" id="re-cover-upload-new" style="display:none;">
+                </label>`}
               </div>
 
               <div style="display:flex;align-items:center;justify-content:space-between;margin-top:4px;">
@@ -1168,6 +1286,28 @@ class App {
       this.render();
     });
 
+    // Tag filter chips
+    this.root.querySelectorAll("[data-tag-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tag = btn.dataset.tagFilter;
+        const idx = this.state.activeTags.indexOf(tag);
+        if (idx >= 0) {
+          this.state.activeTags.splice(idx, 1);
+        } else {
+          this.state.activeTags.push(tag);
+        }
+        this.render();
+      });
+    });
+
+    // Clear all tag filters
+    this.root.querySelectorAll("[data-clear-tags]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.state.activeTags = [];
+        this.render();
+      });
+    });
+
     document.getElementById("btn-new-recipe")?.addEventListener("click", () => {
       this.state.modal = {
         type: "recipeEditor",
@@ -1180,6 +1320,7 @@ class App {
           cookMinutes: "",
           ingredients: [{ amount: "", unit: "", name: "" }],
           steps: [""],
+          tags: [],
         },
       };
       this.render();
@@ -1188,6 +1329,25 @@ class App {
     document.getElementById("btn-import-recipe")?.addEventListener("click", () => {
       this.state.modal = { type: "importRecipe", raw: "", error: false };
       this.render();
+    });
+
+    // Remove cover button
+    this.root.querySelectorAll("[id='btn-remove-cover']").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const rid = this.state.selectedRecipeId;
+        if (!rid) return;
+        try {
+          const res = await fetch(appUrl(`api/recipes/${encodeURIComponent(rid)}/cover`), {
+            method: "DELETE",
+          });
+          if (res.ok) {
+            await this.store.syncNow();
+            this.showToast(true);
+          }
+        } catch {
+          this.showToast(false);
+        }
+      });
     });
 
     this.root.querySelectorAll("[data-open-recipe]").forEach((btn) => {
@@ -1233,6 +1393,8 @@ class App {
             ? r.ingredients.map((i) => ({ ...i }))
             : [{ amount: "", unit: "", name: "" }],
           steps: (r.steps || []).length ? [...r.steps] : [""],
+          tags: [...(r.tags || [])],
+          coverFilename: r.coverFilename || null,
         },
       };
       this.render();
@@ -1270,7 +1432,7 @@ class App {
           selected: true,
         };
       });
-      this.state.modal = { type: "recipeToCart", recipeId: r.id, items };
+      this.state.modal = { type: "recipeToCart", recipeId: r.id, recipeTitle: r.title, items };
       this.render();
     });
 
@@ -1381,6 +1543,31 @@ class App {
     });
   }
 
+  async _updateRecipeTags(recipeId, tags) {
+    const recipe = this.store.recipes.find((r) => r.id === recipeId);
+    if (!recipe) return;
+    const newRecipe = { ...recipe, tags };
+    const idx = this.store.recipes.findIndex((r) => r.id === recipeId);
+    if (idx >= 0) {
+      this.store.recipes[idx] = newRecipe;
+    }
+    // Sync to server
+    if (navigator.onLine) {
+      try {
+        const res = await fetch(appUrl(`api/recipes/${encodeURIComponent(recipeId)}`), {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...JSON.parse(recipe.jsonld || "{}"), tags }),
+        });
+        if (res.ok) {
+          await this.store.syncNow();
+        }
+      } catch {
+        // Keep local tags even if sync fails
+      }
+    }
+  }
+
   _syncRecipeDraftFromDom() {
     const d = this.state.modal?.draft;
     if (!d) return;
@@ -1469,7 +1656,7 @@ class App {
         const chosen = m.items.filter((i) => i.selected && i.name.trim());
         const recipeId = m.recipeId || null;
         this.state.modal = null;
-        await this.store.addGroceryBatch(chosen, { source: "recipe", recipeId });
+        await this.store.addGroceryBatch(chosen, { source: "recipe", recipeId, recipeName: m.recipeTitle });
         this.showToast(true);
       });
     }
@@ -1530,6 +1717,80 @@ class App {
           this.render();
         });
       });
+
+      // Recipe editor tag management
+      const reTagInput = document.getElementById("re-tag-input");
+      const reAddTag = document.getElementById("re-add-tag");
+      const handleEditorTagAdd = () => {
+        const val = (reTagInput?.value || "").trim();
+        if (!val || !m.draft.tags) return;
+        if (m.draft.tags.includes(val)) return;
+        m.draft.tags.push(val);
+        reTagInput.value = "";
+        this.render();
+      };
+      reAddTag?.addEventListener("click", handleEditorTagAdd);
+      reTagInput?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          handleEditorTagAdd();
+        }
+      });
+
+      this.root.querySelectorAll("[data-re-del-tag]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          this._syncRecipeDraftFromDom();
+          const idx = Number(btn.dataset.reDelTag);
+          m.draft.tags.splice(idx, 1);
+          this.render();
+        });
+      });
+
+      // Recipe editor cover upload
+      const reCoverUpload = document.getElementById("re-cover-upload");
+      const reCoverUploadNew = document.getElementById("re-cover-upload-new");
+      const reRemoveCover = document.getElementById("re-remove-cover");
+      const handleEditorCoverUpload = async (fileInput) => {
+        const file = fileInput?.files?.[0];
+        if (!file) return;
+        const rid = m.draft.id;
+        if (!rid) return;
+        const formData = new FormData();
+        formData.append("cover", file);
+        try {
+          const res = await fetch(appUrl(`api/recipes/${encodeURIComponent(rid)}/cover`), {
+            method: "POST",
+            body: formData,
+          });
+          if (res.ok) {
+            const data = await res.json();
+            m.draft.coverFilename = data.recipe.coverFilename;
+            this.render();
+            this.showToast(true);
+          }
+        } catch {
+          this.showToast(false);
+        }
+      };
+      reCoverUpload?.addEventListener("change", () => handleEditorCoverUpload(reCoverUpload));
+      reCoverUploadNew?.addEventListener("change", () => handleEditorCoverUpload(reCoverUploadNew));
+      reRemoveCover?.addEventListener("click", async () => {
+        const rid = m.draft.id;
+        if (!rid) return;
+        try {
+          const res = await fetch(appUrl(`api/recipes/${encodeURIComponent(rid)}/cover`), {
+            method: "DELETE",
+          });
+          if (res.ok) {
+            m.draft.coverFilename = null;
+            this.render();
+            this.showToast(true);
+          }
+        } catch {
+          this.showToast(false);
+        }
+      });
+
       document.getElementById("modal-recipe-form")?.addEventListener("submit", async (e) => {
         e.preventDefault();
         this._syncRecipeDraftFromDom();
@@ -1550,6 +1811,8 @@ class App {
               name: i.name.trim(),
             })),
           steps: d.steps.map((s) => s.trim()).filter(Boolean),
+          tags: d.tags || [],
+          coverFilename: d.coverFilename || null,
         };
         this.state.modal = null;
         const saved = await this.store.saveRecipe(payload);

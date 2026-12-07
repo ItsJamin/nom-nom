@@ -118,6 +118,8 @@ def init_db(db_path: str) -> None:
                 created_at INTEGER NOT NULL DEFAULT 0,
                 updated_at INTEGER NOT NULL,
                 deleted INTEGER NOT NULL DEFAULT 0,
+                recipe_id TEXT,
+                recipe_name TEXT,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
                 FOREIGN KEY (item_id) REFERENCES items(id) ON DELETE CASCADE
             );
@@ -152,6 +154,8 @@ def init_db(db_path: str) -> None:
                 user_id INTEGER NOT NULL,
                 title TEXT NOT NULL,
                 data TEXT NOT NULL,
+                tags TEXT NOT NULL DEFAULT '',
+                cover_filename TEXT,
                 updated_at INTEGER NOT NULL,
                 deleted INTEGER NOT NULL DEFAULT 0,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -167,6 +171,20 @@ def init_db(db_path: str) -> None:
         if "created_at" not in cols:
             conn.execute("ALTER TABLE grocery_list_entries ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0")
             conn.execute("UPDATE grocery_list_entries SET created_at = updated_at WHERE created_at = 0")
+
+        # Migration for tags and cover_filename columns on recipes
+        rcols = {r["name"] for r in conn.execute("PRAGMA table_info(recipes)").fetchall()}
+        if "tags" not in rcols:
+            conn.execute("ALTER TABLE recipes ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
+        if "cover_filename" not in rcols:
+            conn.execute("ALTER TABLE recipes ADD COLUMN cover_filename TEXT")
+
+        # Migration for recipe_id and recipe_name columns on grocery_list_entries
+        gcols = {r["name"] for r in conn.execute("PRAGMA table_info(grocery_list_entries)").fetchall()}
+        if "recipe_id" not in gcols:
+            conn.execute("ALTER TABLE grocery_list_entries ADD COLUMN recipe_id TEXT")
+        if "recipe_name" not in gcols:
+            conn.execute("ALTER TABLE grocery_list_entries ADD COLUMN recipe_name TEXT")
 
         ts = now_ms()
         for cat_id, icon, color, default_order in DEFAULT_CATEGORIES:

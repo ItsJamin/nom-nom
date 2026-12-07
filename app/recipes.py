@@ -363,6 +363,13 @@ def recipe_row_to_api(row: Any) -> dict[str, Any]:
     doc = json.loads(row["data"])
     parsed_ingredients = [parse_ingredient_line(line) for line in doc.get("recipeIngredient", [])]
     steps = [step.get("text", "") for step in doc.get("recipeInstructions", []) if isinstance(step, dict)]
+    raw_tags = ""
+    if "tags" in row.keys():
+        raw_tags = str(row["tags"] or "").strip()
+    tags = [t.strip() for t in raw_tags.split(",") if t.strip()] if raw_tags else []
+    cover_filename = None
+    if "cover_filename" in row.keys():
+        cover_filename = row["cover_filename"]
     return {
         "id": row["id"],
         "title": row["title"],
@@ -372,6 +379,8 @@ def recipe_row_to_api(row: Any) -> dict[str, Any]:
         "cookMinutes": iso_duration_to_minutes(doc.get("cookTime")),
         "ingredients": parsed_ingredients,
         "steps": steps,
+        "tags": tags,
+        "coverFilename": cover_filename,
         "jsonld": doc,
         "updatedAt": row["updated_at"],
         "deleted": bool(row["deleted"]),

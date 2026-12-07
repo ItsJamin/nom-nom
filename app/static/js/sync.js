@@ -421,6 +421,7 @@ export class SyncStore {
     unit = "",
     source = "list",
     recipeId = null,
+    recipeName = null,
   }) {
     const cleanUnit = normalizeUnit(unit);
     let item = itemId != null ? this.items.find((i) => i.id === itemId) : null;
@@ -491,6 +492,8 @@ export class SyncStore {
       createdAt: Date.now(),
       updatedAt: Date.now(),
       deleted: false,
+      recipeId,
+      recipeName,
     };
     this.grocery.push(entry);
     await putRow("grocery", entry);
@@ -504,11 +507,13 @@ export class SyncStore {
       unit: entry.unit,
       checked: false,
       historyEvent,
+      recipeId,
+      recipeName,
     });
     return entry;
   }
 
-  async addGroceryBatch(ingredients, { source = "recipe", recipeId = null } = {}) {
+  async addGroceryBatch(ingredients, { source = "recipe", recipeId = null, recipeName = null } = {}) {
     for (const ing of ingredients) {
       await this.addGroceryItem({
         itemId: ing.itemId ?? null,
@@ -518,6 +523,7 @@ export class SyncStore {
         unit: ing.unit || "",
         source,
         recipeId,
+        recipeName,
       });
     }
   }
@@ -660,6 +666,8 @@ export class SyncStore {
       cookMinutes: recipePayload.cookMinutes ?? null,
       ingredients: recipePayload.ingredients || [],
       steps: recipePayload.steps || [],
+      tags: recipePayload.tags || [],
+      coverFilename: recipePayload.coverFilename || null,
       updatedAt: ts,
       deleted: false,
     };
@@ -670,6 +678,14 @@ export class SyncStore {
     this.emit();
     await this.enqueue("recipe_upsert", payloadWithId);
     return localObj;
+  }
+
+  async _putRecipe(recipeObj) {
+    const idx = this.recipes.findIndex((r) => r.id === recipeObj.id);
+    if (idx >= 0) this.recipes[idx] = recipeObj;
+    else this.recipes.push(recipeObj);
+    await putRow("recipes", recipeObj);
+    this.emit();
   }
 
   async importRecipeJson(rawJson) {

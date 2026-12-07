@@ -3,11 +3,14 @@
 import csv
 import io
 import json
+import os
 import queue
 import sqlite3
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
+from werkzeug.utils import secure_filename
 
 from flask import Blueprint, Response, current_app, jsonify, make_response, request, send_from_directory, stream_with_context
 
@@ -25,6 +28,21 @@ from .recipes import normalize_recipe_jsonld, recipe_row_to_api
 from .sync import broker, merge_amounts, normalize_unit
 
 bp = Blueprint("api", __name__)
+
+COVER_DIR_NAME = "recipe_imgs"
+ALLOWED_COVER_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
+COVER_MAX_SIZE = 5 * 1024 * 1024  # 5MB
+
+
+def _cover_dir(db_path: str) -> Path:
+    """Get the path to the recipe cover images directory."""
+    data_dir = Path(db_path).parent / "static" / "covers"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    return data_dir
+
+
+def _cover_path(cover_filename: str, db_path: str) -> Path:
+    return _cover_dir(db_path) / secure_filename(cover_filename)
 
 
 def _categorizer():
@@ -81,6 +99,8 @@ def _grocery_row_to_dict(r: sqlite3.Row) -> dict[str, Any]:
         "createdAt": r["created_at"],
         "updatedAt": r["updated_at"],
         "deleted": bool(r["deleted"]),
+        "recipeId": r["recipe_id"] if "recipe_id" in r.keys() else None,
+        "recipeName": r["recipe_name"] if "recipe_name" in r.keys() else None,
     }
 
 
@@ -188,6 +208,7 @@ def _add_grocery_entry(
     ts: int | None = None,
     source: str = "list",
     recipe_id: str | None = None,
+    recipe_name: str | None = None,
 ) -> dict[str, Any]:
     ts = ts or now_ms()
     clean_unit = normalize_unit(unit)
@@ -283,18 +304,20 @@ def _add_grocery_entry(
     new_id = entry_id or str(uuid.uuid4())
     db.execute(
         """
-        INSERT INTO grocery_list_entries (id, user_id, item_id, amount, unit, checked, created_at, updated_at, deleted)
-        VALUES (?, ?, ?, ?, ?, 0, ?, ?, 0)
+        INSERT INTO grocery_list_entries (id, user_id, item_id, amount, unit, checked, created_at, updated_at, deleted, recipe_id, recipe_name)
+        VALUES (?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
             item_id = excluded.item_id,
             amount = excluded.amount,
             unit = excluded.unit,
             checked = 0,
             updated_at = excluded.updated_at,
-            deleted = 0
+            deleted = 0,
+            recipe_id = excluded.recipe_id,
+            recipe_name = excluded.recipe_name
         WHERE grocery_list_entries.user_id = excluded.user_id
         """,
-        (new_id, user_id, item_id, amount, clean_unit, ts, ts),
+        (new_id, user_id, item_id, amount, clean_unit, ts, ts, recipe_id, recipe_name),
     )
     row = db.execute(
         """
@@ -764,6 +787,8 @@ def add_grocery():
         entry_id=data.get("id"),
         merge=bool(data.get("merge", True)),
         ts=ts,
+        recipe_id=str(data.get("recipeId")) or None,
+        recipe_name=str(data.get("recipeName")) or None,
     )
     db.commit()
     if item_changed:
@@ -787,6 +812,7 @@ def add_grocery_batch():
     added_entries = []
 
     recipe_id = str(data.get("recipeId") or "") or None
+    recipe_name = str(data.get("recipeName") or "") or None
     source = str(data.get("source") or ("recipe" if recipe_id else "batch"))
     for ing in ingredients:
         if not isinstance(ing, dict):
@@ -823,6 +849,7 @@ def add_grocery_batch():
             ts=ts,
             source=source,
             recipe_id=recipe_id,
+            recipe_name=recipe_name,
         )
         added_entries.append(entry)
 
@@ -987,18 +1014,28 @@ def create_recipe():
     recipe_id = str(data.get("id") or str(uuid.uuid4()))
     ts = now_ms()
     db = get_db()
+
+    raw_tags = data.get("tags", [])
+    if isinstance(raw_tags, str):
+        tags_str = raw_tags
+    elif isinstance(raw_tags, list):
+        tags_str = ",".join(str(t).strip() for t in raw_tags if str(t).strip())
+    else:
+        tags_str = ""
+
     db.execute(
         """
-        INSERT INTO recipes (id, user_id, title, data, updated_at, deleted)
-        VALUES (?, ?, ?, ?, ?, 0)
+        INSERT INTO recipes (id, user_id, title, data, tags, updated_at, deleted)
+        VALUES (?, ?, ?, ?, ?, ?, 0)
         ON CONFLICT(id) DO UPDATE SET
             title = excluded.title,
             data = excluded.data,
+            tags = excluded.tags,
             updated_at = excluded.updated_at,
             deleted = 0
         WHERE recipes.user_id = excluded.user_id
         """,
-        (recipe_id, user["id"], doc["name"], json.dumps(doc, ensure_ascii=False), ts),
+        (recipe_id, user["id"], doc["name"], json.dumps(doc, ensure_ascii=False), tags_str, ts),
     )
     db.commit()
     row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
@@ -1028,13 +1065,22 @@ def update_recipe(recipe_id: str):
         return jsonify({"error": "missing_title"}), 400
 
     ts = now_ms()
+
+    raw_tags = data.get("tags", existing["tags"])
+    if isinstance(raw_tags, str):
+        tags_str = raw_tags
+    elif isinstance(raw_tags, list):
+        tags_str = ",".join(str(t).strip() for t in raw_tags if str(t).strip())
+    else:
+        tags_str = existing["tags"]
+
     db.execute(
         """
         UPDATE recipes
-        SET title = ?, data = ?, updated_at = ?
+        SET title = ?, data = ?, tags = ?, updated_at = ?
         WHERE id = ? AND user_id = ?
         """,
-        (doc["name"], json.dumps(doc, ensure_ascii=False), ts, recipe_id, user["id"]),
+        (doc["name"], json.dumps(doc, ensure_ascii=False), tags_str, ts, recipe_id, user["id"]),
     )
     db.commit()
     row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
@@ -1079,6 +1125,110 @@ def export_recipe(recipe_id: str):
     safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in row["title"]).strip("_") or "recipe"
     resp.headers["Content-Disposition"] = f'attachment; filename="{safe_name}.json"'
     return resp
+
+
+@bp.post("/api/recipes/<recipe_id>/cover")
+@login_required
+def upload_cover(recipe_id: str):
+    user = get_current_user()
+    db = get_db()
+    row = db.execute(
+        "SELECT * FROM recipes WHERE id = ? AND user_id = ? AND deleted = 0",
+        (recipe_id, user["id"]),
+    ).fetchone()
+    if row is None:
+        return jsonify({"error": "not_found"}), 404
+
+    file = request.files.get("cover")
+    if not file or not file.filename:
+        return jsonify({"error": "no_file"}), 400
+
+    filename = file.filename
+    dot_idx = filename.rfind(".")
+    if dot_idx < 0:
+        return jsonify({"error": "invalid_extension"}), 400
+    ext = filename[dot_idx + 1:].lower()
+    if ext not in ALLOWED_COVER_EXTENSIONS:
+        return jsonify({"error": "invalid_extension"}), 400
+
+    # Limit filename length to avoid filesystem issues
+    base = filename[:dot_idx]
+    base = "".join(c if c.isalnum() or c in "-_" else "_" for c in base)[:100]
+    safe_name = f"{base}.{ext}"
+
+    ts = now_ms()
+    cover_path = _cover_path(safe_name, str(current_app.config["DATABASE_PATH"]))
+
+    # Delete old cover if exists
+    old_filename = row["cover_filename"] if "cover_filename" in row.keys() else None
+    if old_filename:
+        old_path = _cover_path(old_filename, str(current_app.config["DATABASE_PATH"]))
+        if old_path.exists():
+            old_path.unlink()
+
+    file.save(str(cover_path))
+    db.execute(
+        "UPDATE recipes SET cover_filename = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+        (safe_name, ts, recipe_id, user["id"]),
+    )
+    db.commit()
+    broker.publish_user(user["id"], "recipes_updated", {"ts": ts})
+    return jsonify({"recipe": recipe_row_to_api(db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone())})
+
+
+@bp.get("/api/recipes/<recipe_id>/cover")
+@login_required
+def get_cover(recipe_id: str):
+    user = get_current_user()
+    db = get_db()
+    row = db.execute(
+        "SELECT * FROM recipes WHERE id = ? AND user_id = ? AND deleted = 0",
+        (recipe_id, user["id"]),
+    ).fetchone()
+    if row is None:
+        return jsonify({"error": "not_found"}), 404
+    filename = row["cover_filename"] if "cover_filename" in row.keys() else None
+    if not filename:
+        return jsonify({"hasCover": False})
+    cover_path = _cover_path(filename, str(current_app.config["DATABASE_PATH"]))
+    if not cover_path.exists():
+        return jsonify({"hasCover": False})
+    return jsonify({"hasCover": True, "filename": filename})
+
+
+@bp.delete("/api/recipes/<recipe_id>/cover")
+@login_required
+def delete_cover(recipe_id: str):
+    user = get_current_user()
+    db = get_db()
+    row = db.execute(
+        "SELECT * FROM recipes WHERE id = ? AND user_id = ? AND deleted = 0",
+        (recipe_id, user["id"]),
+    ).fetchone()
+    if row is None:
+        return jsonify({"error": "not_found"}), 404
+    filename = row["cover_filename"] if "cover_filename" in row.keys() else None
+    ts = now_ms()
+    if filename:
+        cover_path = _cover_path(filename, str(current_app.config["DATABASE_PATH"]))
+        if cover_path.exists():
+            cover_path.unlink()
+        db.execute(
+            "UPDATE recipes SET cover_filename = NULL, updated_at = ? WHERE id = ? AND user_id = ?",
+            (ts, recipe_id, user["id"]),
+        )
+        db.commit()
+        broker.publish_user(user["id"], "recipes_updated", {"ts": ts})
+    return jsonify({"ok": True})
+
+
+@bp.get("/api/covers/<path:filename>")
+def serve_cover(filename):
+    safe = secure_filename(filename)
+    if not safe:
+        return jsonify({"error": "invalid"}), 400
+    db_path = current_app.config["DATABASE_PATH"]
+    return send_from_directory(str(_cover_dir(db_path)), safe)
 
 
 # ---------------------------------------------------------------------------
@@ -1127,6 +1277,14 @@ def sync_pull():
         ).fetchall()
         delta = True
 
+    all_tags = set()
+    for r in recipe_rows:
+        if "tags" in r.keys() and r["tags"]:
+            for t in str(r["tags"]).split(","):
+                t = t.strip()
+                if t:
+                    all_tags.add(t)
+
     return jsonify(
         {
             "serverTime": server_time,
@@ -1135,6 +1293,7 @@ def sync_pull():
             "items": [_item_row_to_dict(r) for r in item_rows],
             "grocery": [_grocery_row_to_dict(r) for r in grocery_rows],
             "recipes": [recipe_row_to_api(r) for r in recipe_rows],
+            "tags": sorted(all_tags),
         }
     )
 
@@ -1254,17 +1413,21 @@ def sync_push():
                 ).fetchone()
                 amt_val = _parse_amount(payload.get("amount"))
                 unit_val = normalize_unit(payload.get("unit"))
+                recipe_id_val = str(payload.get("recipeId")) or None if payload.get("recipeId") else None
+                recipe_name_val = str(payload.get("recipeName")) or None if payload.get("recipeName") else None
                 db.execute(
                     """
-                    INSERT INTO grocery_list_entries (id, user_id, item_id, amount, unit, checked, created_at, updated_at, deleted)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
+                    INSERT INTO grocery_list_entries (id, user_id, item_id, amount, unit, checked, created_at, updated_at, deleted, recipe_id, recipe_name)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
                     ON CONFLICT(id) DO UPDATE SET
                         item_id = excluded.item_id,
                         amount = excluded.amount,
                         unit = excluded.unit,
                         checked = excluded.checked,
                         updated_at = excluded.updated_at,
-                        deleted = 0
+                        deleted = 0,
+                        recipe_id = excluded.recipe_id,
+                        recipe_name = excluded.recipe_name
                     WHERE grocery_list_entries.user_id = excluded.user_id
                     """,
                     (
@@ -1276,6 +1439,8 @@ def sync_push():
                         1 if payload.get("checked") else 0,
                         op_ts,
                         ts,
+                        recipe_id_val,
+                        recipe_name_val,
                     ),
                 )
                 he = payload.get("historyEvent") or {}
@@ -1391,18 +1556,32 @@ def sync_push():
             except (ValueError, TypeError, json.JSONDecodeError):
                 doc = {}
             if doc.get("name"):
+                raw_tags = payload.get("tags", [])
+                if isinstance(raw_tags, str):
+                    tags_str = raw_tags
+                elif isinstance(raw_tags, list):
+                    tags_str = ",".join(str(t).strip() for t in raw_tags if str(t).strip())
+                else:
+                    tags_str = ""
+                cover_filename = payload.get("coverFilename") or payload.get("cover_filename")
+                if isinstance(cover_filename, str) and cover_filename:
+                    cover_filename = str(cover_filename)
+                else:
+                    cover_filename = None
                 db.execute(
                     """
-                    INSERT INTO recipes (id, user_id, title, data, updated_at, deleted)
-                    VALUES (?, ?, ?, ?, ?, 0)
+                    INSERT INTO recipes (id, user_id, title, data, tags, cover_filename, updated_at, deleted)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 0)
                     ON CONFLICT(id) DO UPDATE SET
                         title = excluded.title,
                         data = excluded.data,
+                        tags = excluded.tags,
+                        cover_filename = excluded.cover_filename,
                         updated_at = excluded.updated_at,
                         deleted = 0
                     WHERE recipes.user_id = excluded.user_id
                     """,
-                    (recipe_id, user["id"], doc["name"], json.dumps(doc, ensure_ascii=False), ts),
+                    (recipe_id, user["id"], doc["name"], json.dumps(doc, ensure_ascii=False), tags_str, cover_filename, ts),
                 )
                 touched_recipes = True
 
