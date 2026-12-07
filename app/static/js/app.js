@@ -835,8 +835,13 @@ class App {
               ${svgIcon("cartPlus", "icon")}
               <button type="button" class="icon-btn" data-close-modal="1">${svgIcon("x", "icon-sm")}</button>
             </div>
-            ${recipeName ? `<div class="recipe-to-cart-header">${svgIcon("chef", "icon-sm")} <strong>${esc(recipeName)}</strong></div>` : ""}
             <div class="modal-body">
+              ${recipeName ? `
+              <label class="recipe-purpose-check" style="display:flex;align-items:center;gap:8px;padding:8px 0;">
+                <input type="checkbox" id="rtc-recipe-purpose" checked style="width:18px;height:18px;accent-color:var(--green);">
+                ${svgIcon("chef", "icon-sm")}
+                <span style="font-size:0.85rem;color:var(--text-muted);"><strong>${esc(recipeName)}</strong></span>
+              </label>` : ""}
               ${m.items
                 .map((ing, idx) => {
                   const qtyText = [formatAmount(ing.amount), ing.unit].filter(Boolean).join(" ");
@@ -847,7 +852,7 @@ class App {
                       ${categoryBadge(cat, true)}
                       ${qtyText ? `<span class="qty-pill">${esc(qtyText)}</span>` : ""}
                       <span style="flex:1;">${esc(ing.name)}</span>
-                      ${recipeName ? `<span class="recipe-source-tag">${svgIcon("chef", "icon-sm")} ${esc(recipeName)}</span>` : ""}
+                      <span class="recipe-source-tag rtc-source-tag" style="display:none;">${svgIcon("chef", "icon-sm")} ${esc(recipeName)}</span>
                     </label>
                   `;
                 })
@@ -1647,6 +1652,17 @@ class App {
     }
 
     if (m.type === "recipeToCart") {
+      const purposeCheckbox = document.getElementById("rtc-recipe-purpose");
+      const updateSourceTagVisibility = () => {
+        const show = purposeCheckbox ? purposeCheckbox.checked : false;
+        this.root.querySelectorAll(".rtc-source-tag").forEach((tag) => {
+          tag.style.display = show ? "inline-flex" : "none";
+        });
+      };
+      if (purposeCheckbox) {
+        purposeCheckbox.addEventListener("change", updateSourceTagVisibility);
+        updateSourceTagVisibility();
+      }
       this.root.querySelectorAll("[data-rtc-check]").forEach((cb) => {
         cb.addEventListener("change", () => {
           m.items[Number(cb.dataset.rtcCheck)].selected = cb.checked;
@@ -1655,8 +1671,10 @@ class App {
       document.getElementById("btn-rtc-confirm")?.addEventListener("click", async () => {
         const chosen = m.items.filter((i) => i.selected && i.name.trim());
         const recipeId = m.recipeId || null;
+        const purposeCheckbox = document.getElementById("rtc-recipe-purpose");
+        const withRecipeName = purposeCheckbox ? purposeCheckbox.checked : false;
         this.state.modal = null;
-        await this.store.addGroceryBatch(chosen, { source: "recipe", recipeId, recipeName: m.recipeTitle });
+        await this.store.addGroceryBatch(chosen, { source: "recipe", recipeId, recipeName: withRecipeName ? m.recipeTitle : null });
         this.showToast(true);
       });
     }

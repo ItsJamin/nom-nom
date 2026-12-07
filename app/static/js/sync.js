@@ -443,19 +443,30 @@ export class SyncStore {
     };
 
     // Smart merge with unchecked entry of same item & compatible unit
+    // Only merge if recipe_id matches (or neither has one)
     const existingUnchecked = this.grocery.filter((g) => g.itemId === item.id && !g.checked);
     for (const row of existingUnchecked) {
+      const existingRecipeId = row.recipeId || null;
+      // Skip merge if both have different recipeIds
+      if (recipeId && existingRecipeId && recipeId !== existingRecipeId) {
+        continue;
+      }
       const merged = mergeAmounts(row.amount, row.unit, numAmount, cleanUnit);
       if (merged.ok) {
+        const newRecipeId = recipeId || existingRecipeId;
         row.amount = merged.amount;
         row.unit = merged.unit;
         row.updatedAt = Date.now();
+        row.recipeId = newRecipeId;
+        row.recipeName = recipeId ? recipeName : row.recipeName;
         await putRow("grocery", row);
         this.emit();
         await this.enqueue("grocery_patch", {
           id: row.id,
           amount: row.amount,
           unit: row.unit,
+          recipeId: newRecipeId,
+          recipeName: row.recipeName,
           historyEvent,
         });
         return row;
@@ -465,20 +476,30 @@ export class SyncStore {
     // Or uncheck a checked entry for the same item
     const existingChecked = this.grocery.find((g) => g.itemId === item.id && g.checked);
     if (existingChecked) {
-      existingChecked.checked = false;
-      existingChecked.amount = numAmount;
-      existingChecked.unit = cleanUnit;
-      existingChecked.updatedAt = Date.now();
-      await putRow("grocery", existingChecked);
-      this.emit();
-      await this.enqueue("grocery_patch", {
-        id: existingChecked.id,
-        checked: false,
-        amount: existingChecked.amount,
-        unit: existingChecked.unit,
-        historyEvent,
-      });
-      return existingChecked;
+      const existingRecipeId = existingChecked.recipeId || null;
+      if (recipeId && existingRecipeId && recipeId !== existingRecipeId) {
+        // Don't uncheck/merge different recipe entries, fall through to create new
+      } else {
+        const newRecipeId = recipeId || existingRecipeId;
+        existingChecked.checked = false;
+        existingChecked.amount = numAmount;
+        existingChecked.unit = cleanUnit;
+        existingChecked.updatedAt = Date.now();
+        existingChecked.recipeId = newRecipeId;
+        existingChecked.recipeName = recipeId ? recipeName : existingChecked.recipeName;
+        await putRow("grocery", existingChecked);
+        this.emit();
+        await this.enqueue("grocery_patch", {
+          id: existingChecked.id,
+          checked: false,
+          amount: existingChecked.amount,
+          unit: existingChecked.unit,
+          recipeId: newRecipeId,
+          recipeName: existingChecked.recipeName,
+          historyEvent,
+        });
+        return existingChecked;
+      }
     }
 
     const entry = {

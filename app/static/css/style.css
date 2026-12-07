@@ -1167,22 +1167,6 @@ svg {
   gap: 12px;
 }
 
-/* Recipe to Cart Header */
-.recipe-to-cart-header {
-  padding: 10px 16px;
-  background: var(--orange-soft);
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.85rem;
-  color: var(--orange-dark);
-}
-
-.recipe-to-cart-header strong {
-  font-weight: 700;
-}
-
 /* Recipe Source Tag */
 .recipe-source-tag {
   display: inline-flex;
@@ -1196,6 +1180,7 @@ svg {
   font-weight: 600;
   white-space: nowrap;
   flex-shrink: 0;
+  align-self: flex-start;
 }
 
 .modal-foot {

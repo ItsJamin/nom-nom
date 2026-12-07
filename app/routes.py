@@ -226,19 +226,26 @@ def _add_grocery_entry(
         ).fetchall()
 
         # First try merging with an unchecked entry with compatible unit
+        # Only merge if recipe_id matches (or neither has one)
         for row in active_rows:
             if row["checked"] == 0:
+                existing_recipe_id = row["recipe_id"] if "recipe_id" in row.keys() else None
+                # Skip merge if both have different recipe_ids
+                if recipe_id and existing_recipe_id and recipe_id != existing_recipe_id:
+                    continue
                 ok, combined_amt, combined_unit = merge_amounts(
                     row["amount"], row["unit"], amount, clean_unit
                 )
                 if ok:
+                    new_recipe_id = recipe_id if recipe_id else existing_recipe_id
+                    new_recipe_name = recipe_name if recipe_name else (row["recipe_name"] if "recipe_name" in row.keys() else None)
                     db.execute(
                         """
                         UPDATE grocery_list_entries
-                        SET amount = ?, unit = ?, updated_at = ?
+                        SET amount = ?, unit = ?, updated_at = ?, recipe_id = ?, recipe_name = ?
                         WHERE id = ?
                         """,
-                        (combined_amt, combined_unit, ts, row["id"]),
+                        (combined_amt, combined_unit, ts, new_recipe_id, new_recipe_name, row["id"]),
                     )
                     _record_history(
                         db,
@@ -268,13 +275,18 @@ def _add_grocery_entry(
         # If only a checked-off entry exists for this item, uncheck and replace with new quantity
         for row in active_rows:
             if row["checked"] == 1:
+                existing_recipe_id = row["recipe_id"] if "recipe_id" in row.keys() else None
+                if recipe_id and existing_recipe_id and recipe_id != existing_recipe_id:
+                    continue
+                new_recipe_id = recipe_id if recipe_id else existing_recipe_id
+                new_recipe_name = recipe_name if recipe_name else (row["recipe_name"] if "recipe_name" in row.keys() else None)
                 db.execute(
                     """
                     UPDATE grocery_list_entries
-                    SET amount = ?, unit = ?, checked = 0, updated_at = ?
+                    SET amount = ?, unit = ?, checked = 0, updated_at = ?, recipe_id = ?, recipe_name = ?
                     WHERE id = ?
                     """,
-                    (amount, clean_unit, ts, row["id"]),
+                    (amount, clean_unit, ts, new_recipe_id, new_recipe_name, row["id"]),
                 )
                 _record_history(
                     db,
