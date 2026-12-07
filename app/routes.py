@@ -3,17 +3,24 @@
 import csv
 import io
 import json
-import os
 import queue
 import sqlite3
 import uuid
 from datetime import datetime, timezone
-from io import BytesIO
 from pathlib import Path
 from typing import Any
-from werkzeug.utils import secure_filename
 
-from flask import Blueprint, Response, current_app, jsonify, make_response, request, send_from_directory, stream_with_context
+from flask import (
+    Blueprint,
+    Response,
+    current_app,
+    jsonify,
+    make_response,
+    request,
+    send_from_directory,
+    stream_with_context,
+)
+from werkzeug.utils import secure_filename
 
 from .auth import (
     SESSION_COOKIE_NAME,
@@ -27,6 +34,7 @@ from .auth import (
 from .db import get_db, normalize_item_name, now_ms
 from .recipes import normalize_recipe_jsonld, recipe_row_to_api
 from .sync import broker, merge_amounts, normalize_unit
+
 
 bp = Blueprint("api", __name__)
 
@@ -1180,8 +1188,11 @@ def upload_cover(recipe_id: str):
             old_path.unlink()
 
     # Resize and compress image for fast loading
-    from PIL import Image
+    from PIL import Image, ImageOps
     img = Image.open(file.stream)
+
+    img = ImageOps.exif_transpose(img)
+
     if img.format and img.format.lower() in ("jpeg", "jpg"):
         img = img.convert("RGB")
         out_ext = "jpg"
