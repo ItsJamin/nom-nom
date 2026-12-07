@@ -196,6 +196,9 @@ svg {
   border: 1px solid var(--border);
   color: var(--text-muted);
   transition: background 0.15s, color 0.15s, border-color 0.15s;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .icon-btn:hover {
