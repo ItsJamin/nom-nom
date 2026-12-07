@@ -492,7 +492,7 @@ class App {
                   </button>
                 `;
               }).join("")}
-              ${this.state.activeTags.length > 0 ? `<button type="button" class="tag-chip tag-filter-clear" data-clear-tags>Clear</button>` : ""}
+              ${this.state.activeTags.length > 0 ? `<button type="button" class="tag-chip tag-filter-clear" data-clear-tags>${svgIcon("x", "icon-sm")}</button>` : ""}
             </div>`
           : ""
       }
