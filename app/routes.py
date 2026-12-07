@@ -8,6 +8,7 @@ import queue
 import sqlite3
 import uuid
 from datetime import datetime, timezone
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 from werkzeug.utils import secure_filename
@@ -1178,10 +1179,40 @@ def upload_cover(recipe_id: str):
         if old_path.exists():
             old_path.unlink()
 
-    file.save(str(cover_path))
+    # Resize and compress image for fast loading
+    from PIL import Image
+    img = Image.open(file.stream)
+    if img.format and img.format.lower() in ("jpeg", "jpg"):
+        img = img.convert("RGB")
+        out_ext = "jpg"
+    elif img.format and img.format.lower() == "webp":
+        out_ext = "webp"
+    else:
+        img = img.convert("RGB")
+        out_ext = "png"
+
+    # Calculate new dimensions (max 800px on longest side)
+    max_size = (800, 800)
+    img.thumbnail(max_size, Image.LANCZOS)
+
+    out_path = _cover_path(f"{base}.{out_ext}", str(current_app.config["DATABASE_PATH"]))
+    safe_out_name = f"{base}.{out_ext}"
+
+    save_kwargs = {}
+    if out_ext == "jpg":
+        save_kwargs["quality"] = 85
+    elif out_ext == "webp":
+        save_kwargs["quality"] = 80
+    img.save(str(out_path), **save_kwargs)
+
+    # Clean up original if different from resized
+    if safe_out_name != safe_name and out_path.exists():
+        if cover_path.exists():
+            cover_path.unlink()
+
     db.execute(
         "UPDATE recipes SET cover_filename = ?, updated_at = ? WHERE id = ? AND user_id = ?",
-        (safe_name, ts, recipe_id, user["id"]),
+        (safe_out_name, ts, recipe_id, user["id"]),
     )
     db.commit()
     broker.publish_user(user["id"], "recipes_updated", {"ts": ts})
@@ -1240,7 +1271,10 @@ def serve_cover(filename):
     if not safe:
         return jsonify({"error": "invalid"}), 400
     db_path = current_app.config["DATABASE_PATH"]
-    return send_from_directory(str(_cover_dir(db_path)), safe)
+    resp = make_response(send_from_directory(str(_cover_dir(db_path)), safe))
+    resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    resp.headers["Expires"] = "Thu, 31 Dec 2037 23:59:59 GMT"
+    return resp
 
 
 # ---------------------------------------------------------------------------

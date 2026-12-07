@@ -561,8 +561,6 @@ class App {
         <div class="recipe-cover-hero-content">
           <h1 class="cover-title">${esc(recipe.title)}</h1>
           ${recipe.description ? `<p class="cover-desc">${esc(recipe.description)}</p>` : ""}
-          <div class="cover-actions">
-            ${recipe.coverFilename ? `<button type="button" id="btn-remove-cover" class="icon-btn">${svgIcon("trash", "icon-sm")}</button>` : ""}
           </div>
         </div>
       </div>` : ""}
