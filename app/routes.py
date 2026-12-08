@@ -86,6 +86,8 @@ def _fetch_categories_for_user(db: sqlite3.Connection, user_id: int) -> list[dic
 
 
 def _item_row_to_dict(r: sqlite3.Row) -> dict[str, Any]:
+    raw_aliases = r["aliases"] if "aliases" in r.keys() else ""
+    aliases = [a.strip() for a in str(raw_aliases).split(",") if a.strip()] if raw_aliases else []
     return {
         "id": r["id"],
         "name": r["name"],
@@ -93,6 +95,7 @@ def _item_row_to_dict(r: sqlite3.Row) -> dict[str, Any]:
         "defaultUnit": r["default_unit"],
         "updatedAt": r["updated_at"],
         "deleted": bool(r["deleted"]),
+        "aliases": aliases,
     }
 
 
@@ -167,7 +170,7 @@ def _resolve_or_create_item(
     default_unit: str = "",
     ts: int | None = None,
 ) -> tuple[dict[str, Any], bool]:
-    """Find an existing shared item by normalized name or create/revive it.
+    """Find an existing shared item by normalized name or alias, or create/revive it.
 
     Returns (item_dict, created_or_revived).
     """
@@ -176,7 +179,37 @@ def _resolve_or_create_item(
     ts = ts or now_ms()
     unit = normalize_unit(default_unit)
 
+    # First try by normalized name
     existing = db.execute("SELECT * FROM items WHERE name_normalized = ?", (norm,)).fetchone()
+    if existing is not None:
+        if existing["deleted"]:
+            cat = _ensure_category_exists(
+                db, category_id or _categorizer().categorize(clean_name)
+            )
+            db.execute(
+                """
+                UPDATE items
+                SET name = ?, category_id = ?, default_unit = ?, updated_at = ?, deleted = 0
+                WHERE id = ?
+                """,
+                (clean_name, cat, unit or existing["default_unit"], ts, existing["id"]),
+            )
+            row = db.execute("SELECT * FROM items WHERE id = ?", (existing["id"],)).fetchone()
+            return _item_row_to_dict(row), True
+        return _item_row_to_dict(existing), False
+
+    # Try matching against aliases
+    all_items = db.execute("SELECT * FROM items WHERE deleted = 0").fetchall()
+    for item in all_items:
+        raw_aliases = item["aliases"] if "aliases" in item.keys() else ""
+        if raw_aliases:
+            for alias in str(raw_aliases).split(","):
+                if normalize_item_name(alias.strip()) == norm:
+                    existing = item
+                    break
+            if existing:
+                break
+
     if existing is not None:
         if existing["deleted"]:
             cat = _ensure_category_exists(
@@ -235,26 +268,24 @@ def _add_grocery_entry(
         ).fetchall()
 
         # First try merging with an unchecked entry with compatible unit
-        # Only merge if recipe_id matches (or neither has one)
+        # Only merge if recipe_id matches (both same, or both null)
         for row in active_rows:
             if row["checked"] == 0:
                 existing_recipe_id = row["recipe_id"] if "recipe_id" in row.keys() else None
-                # Skip merge if both have different recipe_ids
-                if recipe_id and existing_recipe_id and recipe_id != existing_recipe_id:
+                # Skip merge if recipe sources differ (including null vs non-null)
+                if recipe_id != existing_recipe_id:
                     continue
                 ok, combined_amt, combined_unit = merge_amounts(
                     row["amount"], row["unit"], amount, clean_unit
                 )
                 if ok:
-                    new_recipe_id = recipe_id if recipe_id else existing_recipe_id
-                    new_recipe_name = recipe_name if recipe_name else (row["recipe_name"] if "recipe_name" in row.keys() else None)
                     db.execute(
                         """
                         UPDATE grocery_list_entries
                         SET amount = ?, unit = ?, updated_at = ?, recipe_id = ?, recipe_name = ?
                         WHERE id = ?
                         """,
-                        (combined_amt, combined_unit, ts, new_recipe_id, new_recipe_name, row["id"]),
+                        (combined_amt, combined_unit, ts, recipe_id, recipe_name, row["id"]),
                     )
                     _record_history(
                         db,
@@ -285,17 +316,15 @@ def _add_grocery_entry(
         for row in active_rows:
             if row["checked"] == 1:
                 existing_recipe_id = row["recipe_id"] if "recipe_id" in row.keys() else None
-                if recipe_id and existing_recipe_id and recipe_id != existing_recipe_id:
+                if recipe_id != existing_recipe_id:
                     continue
-                new_recipe_id = recipe_id if recipe_id else existing_recipe_id
-                new_recipe_name = recipe_name if recipe_name else (row["recipe_name"] if "recipe_name" in row.keys() else None)
                 db.execute(
                     """
                     UPDATE grocery_list_entries
                     SET amount = ?, unit = ?, checked = 0, updated_at = ?, recipe_id = ?, recipe_name = ?
                     WHERE id = ?
                     """,
-                    (amount, clean_unit, ts, new_recipe_id, new_recipe_name, row["id"]),
+                    (amount, clean_unit, ts, recipe_id, recipe_name, row["id"]),
                 )
                 _record_history(
                     db,
@@ -636,11 +665,11 @@ def list_items():
         rows = db.execute(
             """
             SELECT * FROM items
-            WHERE deleted = 0 AND name_normalized LIKE ?
+            WHERE deleted = 0 AND (name_normalized LIKE ? OR aliases LIKE ?)
             ORDER BY name ASC
             LIMIT 50
             """,
-            (f"%{q}%",),
+            (f"%{q}%", f"%{q}%"),
         ).fetchall()
     else:
         rows = db.execute("SELECT * FROM items WHERE deleted = 0 ORDER BY name ASC").fetchall()
@@ -698,14 +727,19 @@ def update_item(item_id: int):
         db, data.get("categoryId") if "categoryId" in data else row["category_id"]
     )
     unit = normalize_unit(data.get("defaultUnit") if "defaultUnit" in data else row["default_unit"])
+    raw_aliases = data.get("aliases", row["aliases"])
+    if isinstance(raw_aliases, list):
+        aliases_str = ",".join(str(a).strip() for a in raw_aliases if str(a).strip())
+    else:
+        aliases_str = str(raw_aliases or "")
     ts = now_ms()
     db.execute(
         """
         UPDATE items
-        SET name = ?, name_normalized = ?, category_id = ?, default_unit = ?, updated_at = ?
+        SET name = ?, name_normalized = ?, category_id = ?, default_unit = ?, aliases = ?, updated_at = ?
         WHERE id = ?
         """,
-        (new_name, norm, cat, unit, ts, item_id),
+        (new_name, norm, cat, unit, aliases_str, ts, item_id),
     )
     # Also touch grocery_list_entries referencing this item so delta sync picks up updated name/category
     db.execute(
@@ -1417,9 +1451,14 @@ def sync_push():
                             )
                             cat = _ensure_category_exists(db, payload.get("categoryId") or row["category_id"])
                             unit = normalize_unit(payload.get("defaultUnit") if "defaultUnit" in payload else row["default_unit"])
+                            raw_aliases = payload.get("aliases", row["aliases"])
+                            if isinstance(raw_aliases, list):
+                                aliases_str = ",".join(str(a).strip() for a in raw_aliases if str(a).strip())
+                            else:
+                                aliases_str = str(raw_aliases or "")
                             db.execute(
-                                "UPDATE items SET name = ?, name_normalized = ?, category_id = ?, default_unit = ?, updated_at = ? WHERE id = ?",
-                                (new_name, norm, cat, unit, ts, iid),
+                                "UPDATE items SET name = ?, name_normalized = ?, category_id = ?, default_unit = ?, aliases = ?, updated_at = ? WHERE id = ?",
+                                (new_name, norm, cat, unit, aliases_str, ts, iid),
                             )
                             db.execute(
                                 "UPDATE grocery_list_entries SET updated_at = ? WHERE item_id = ? AND deleted = 0",

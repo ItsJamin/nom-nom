@@ -100,6 +100,7 @@ def init_db(db_path: str) -> None:
                 name_normalized TEXT UNIQUE NOT NULL,
                 category_id TEXT NOT NULL DEFAULT 'other',
                 default_unit TEXT NOT NULL DEFAULT '',
+                aliases TEXT NOT NULL DEFAULT '',
                 updated_at INTEGER NOT NULL,
                 deleted INTEGER NOT NULL DEFAULT 0,
                 FOREIGN KEY (category_id) REFERENCES categories(id)
@@ -185,6 +186,11 @@ def init_db(db_path: str) -> None:
             conn.execute("ALTER TABLE grocery_list_entries ADD COLUMN recipe_id TEXT")
         if "recipe_name" not in gcols:
             conn.execute("ALTER TABLE grocery_list_entries ADD COLUMN recipe_name TEXT")
+
+        # Migration for aliases column on items
+        icols = {r["name"] for r in conn.execute("PRAGMA table_info(items)").fetchall()}
+        if "aliases" not in icols:
+            conn.execute("ALTER TABLE items ADD COLUMN aliases TEXT NOT NULL DEFAULT ''")
 
         ts = now_ms()
         for cat_id, icon, color, default_order in DEFAULT_CATEGORIES:

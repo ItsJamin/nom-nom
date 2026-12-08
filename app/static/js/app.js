@@ -257,8 +257,17 @@ class App {
     const contains = [];
     for (const item of this.store.items) {
       const n = item.name.toLowerCase();
-      if (n.startsWith(q)) starts.push(item);
-      else if (n.includes(q)) contains.push(item);
+      // Also check aliases
+      const aliases = (item.aliases || []).map(a => a.toLowerCase());
+      const matchesName = n.startsWith(q) || n.includes(q);
+      const matchesAlias = aliases.some(a => a.startsWith(q) || a.includes(q));
+      if (matchesName || matchesAlias) {
+        if (n.startsWith(q) || aliases.some(a => a.startsWith(q))) {
+          if (!starts.includes(item)) starts.push(item);
+        } else if (!contains.includes(item)) {
+          contains.push(item);
+        }
+      }
     }
     return [...starts, ...contains].slice(0, 8);
   }
@@ -535,10 +544,10 @@ class App {
     const armed = this.state.armedDeleteRecipeId === recipe.id;
     const totalMin = (recipe.prepMinutes || 0) + (recipe.cookMinutes || 0);
     const coverUrl = recipe.coverFilename ? appUrl(`api/covers/${encodeURIComponent(recipe.coverFilename)}`) : null;
-
+    const hasSteps = (recipe.steps || []).length > 0;
     const catMap = this.store.getCategoryMap();
 
-    return `
+    const headerHtml = `
       <div class="detail-header">
         <button type="button" id="btn-recipe-back" class="icon-btn">
           ${svgIcon("arrowLeft", "icon")}
@@ -555,90 +564,134 @@ class App {
           </button>
         </div>
       </div>
+    `;
 
-      ${coverUrl ? `<div class="recipe-cover-hero" style="background-image: url('${coverUrl}')">
+    const coverHtml = coverUrl ? `
+      <div class="recipe-cover-hero" style="background-image: url('${coverUrl}')">
         <div class="recipe-cover-overlay"></div>
         <div class="recipe-cover-hero-content">
           <h1 class="cover-title">${esc(recipe.title)}</h1>
           ${recipe.description ? `<p class="cover-desc">${esc(recipe.description)}</p>` : ""}
+          <div class="cover-actions">
+            ${recipe.coverFilename ? `<button type="button" id="btn-remove-cover" class="icon-btn">${svgIcon("trash", "icon-sm")}</button>` : ""}
           </div>
-        </div>
-      </div>` : ""}
-
-      <div class="card detail-card">
-        ${!coverUrl ? `<h2 class="detail-title">${esc(recipe.title)}</h2>` : ""}
-        ${!coverUrl && recipe.description ? `<p class="detail-desc">${esc(recipe.description)}</p>` : ""}
-        <div class="recipe-meta" style="margin-bottom:14px;">
-          ${recipe.prepMinutes ? `<span class="meta-badge">${svgIcon("clock", "icon-sm")} ${recipe.prepMinutes}′</span>` : ""}
-          ${recipe.cookMinutes ? `<span class="meta-badge">${svgIcon("flame", "icon-sm")} ${recipe.cookMinutes}′</span>` : ""}
-          ${!recipe.prepMinutes && !recipe.cookMinutes && totalMin ? `<span class="meta-badge">${svgIcon("clock", "icon-sm")} ${totalMin}′</span>` : ""}
-        </div>
-
-        ${(recipe.tags || []).length > 0 ? `
-        <div class="recipe-tags-detail">
-          ${(recipe.tags || []).map(t => `<span class="tag-chip tag-recipe">${esc(t)}</span>`).join("")}
-        </div>` : ""}
-
-        <div class="servings-bar">
-          <div class="stepper">
-            ${svgIcon("utensils", "icon-sm")}
-            <button type="button" id="btn-serv-minus" class="icon-btn" style="width:34px;height:34px;">
-              ${svgIcon("minus", "icon-sm")}
-            </button>
-            <span class="stepper-val">${activeServings}</span>
-            <button type="button" id="btn-serv-plus" class="icon-btn" style="width:34px;height:34px;">
-              ${svgIcon("plus", "icon-sm")}
-            </button>
-          </div>
-          <button type="button" id="btn-recipe-to-cart" class="btn btn-orange">
-            ${svgIcon("cartPlus", "icon")}
-          </button>
-        </div>
-
-        <div class="ing-list">
-          ${(recipe.ingredients || [])
-            .map((ing) => {
-              const scaledAmt = ing.amount != null ? formatAmount(ing.amount * scale) : "";
-              const qtyText = [scaledAmt, ing.unit].filter(Boolean).join(" ");
-              const matched = this.store.items.find(
-                (i) => i.name.toLowerCase() === ing.name.toLowerCase()
-              );
-              const cat = catMap.get(
-                matched ? matched.categoryId : this.store.predictCategory(ing.name)
-              );
-              return `
-                <div class="ing-item">
-                  ${categoryBadge(cat, true)}
-                  ${qtyText ? `<span class="qty-pill">${esc(qtyText)}</span>` : ""}
-                  <span>${esc(ing.name)}</span>
-                </div>
-              `;
-            })
-            .join("")}
         </div>
       </div>
+    ` : "";
 
-      ${
-        (recipe.steps || []).length
-          ? `
-          <div class="card detail-card">
-            <div class="step-list">
-              ${recipe.steps
-                .map((step, idx) => {
-                  const done = this.state.doneSteps.has(idx);
-                  return `
-                    <div class="step-item ${done ? "done" : ""}" data-toggle-step="${idx}">
-                      <span class="step-num">${done ? svgIcon("check", "icon-sm") : idx + 1}</span>
-                      <div>${esc(step)}</div>
-                    </div>
-                  `;
-                })
-                .join("")}
+    const titleDescHtml = coverUrl ? "" : `
+      <h2 class="detail-title">${esc(recipe.title)}</h2>
+      ${recipe.description ? `<p class="detail-desc">${esc(recipe.description)}</p>` : ""}
+    `;
+
+    const timeHtml = `
+      <div class="recipe-meta" style="margin-bottom:14px;">
+        ${recipe.prepMinutes ? `<span class="meta-badge">${svgIcon("clock", "icon-sm")} ${recipe.prepMinutes}′</span>` : ""}
+        ${recipe.cookMinutes ? `<span class="meta-badge">${svgIcon("flame", "icon-sm")} ${recipe.cookMinutes}′</span>` : ""}
+        ${!recipe.prepMinutes && !recipe.cookMinutes && totalMin ? `<span class="meta-badge">${svgIcon("clock", "icon-sm")} ${totalMin}′</span>` : ""}
+      </div>
+    `;
+
+    const tagsHtml = (recipe.tags || []).length > 0 ? `
+      <div class="recipe-tags-detail">
+        ${(recipe.tags || []).map(t => `<span class="tag-chip tag-recipe">${esc(t)}</span>`).join("")}
+      </div>
+    ` : "";
+
+    const servingsHtml = `
+      <div class="servings-bar">
+        <div class="stepper">
+          ${svgIcon("utensils", "icon-sm")}
+          <button type="button" id="btn-serv-minus" class="icon-btn" style="width:34px;height:34px;">
+            ${svgIcon("minus", "icon-sm")}
+          </button>
+          <span class="stepper-val">${activeServings}</span>
+          <button type="button" id="btn-serv-plus" class="icon-btn" style="width:34px;height:34px;">
+            ${svgIcon("plus", "icon-sm")}
+          </button>
+        </div>
+        <button type="button" id="btn-recipe-to-cart" class="btn btn-orange">
+          ${svgIcon("cartPlus", "icon")}
+        </button>
+      </div>
+    `;
+
+    const ingredientsHtml = `
+      <div class="ing-list">
+        ${(recipe.ingredients || [])
+          .map((ing) => {
+            const scaledAmt = ing.amount != null ? formatAmount(ing.amount * scale) : "";
+            const qtyText = [scaledAmt, ing.unit].filter(Boolean).join(" ");
+            const matched = this.store.items.find(
+              (i) => i.name.toLowerCase() === ing.name.toLowerCase()
+            );
+            const cat = catMap.get(
+              matched ? matched.categoryId : this.store.predictCategory(ing.name)
+            );
+            return `
+              <div class="ing-item">
+                ${categoryBadge(cat, true)}
+                ${qtyText ? `<span class="qty-pill">${esc(qtyText)}</span>` : ""}
+                <span>${esc(ing.name)}</span>
+              </div>
+            `;
+          })
+          .join("")}
+      </div>
+    `;
+
+    const stepsHtml = (recipe.steps || []).length > 0 ? `
+      <div class="step-list">
+        ${recipe.steps
+          .map((step, idx) => {
+            const done = this.state.doneSteps.has(idx);
+            return `
+              <div class="step-item ${done ? "done" : ""}" data-toggle-step="${idx}">
+                <span class="step-num">${done ? svgIcon("check", "icon-sm") : idx + 1}</span>
+                <div>${esc(step)}</div>
+              </div>
+            `;
+          })
+          .join("")}
+      </div>
+    ` : "";
+
+    // Two-column layout for wide screens with steps
+    if (hasSteps) {
+      return `
+        <div class="detail-layout two-col">
+          <div class="detail-layout-left">
+            ${headerHtml}
+            ${coverHtml}
+            <div class="card detail-card">
+              ${titleDescHtml}
+              ${timeHtml}
+              ${tagsHtml}
+              ${servingsHtml}
+              ${ingredientsHtml}
             </div>
           </div>
-        `
-          : ""
-      }
+          <div class="detail-layout-right">
+            <div class="card detail-card">
+              ${stepsHtml}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // Single column layout (no steps)
+    return `
+      ${headerHtml}
+      ${coverHtml}
+      <div class="card detail-card">
+        ${titleDescHtml}
+        ${timeHtml}
+        ${tagsHtml}
+        ${servingsHtml}
+        ${ingredientsHtml}
+      </div>
+      ${stepsHtml}
     `;
   }
 
@@ -1055,6 +1108,35 @@ class App {
                 ${svgIcon("hash", "icon-sm")}
                 <input id="ie-unit" type="text" maxlength="12" value="${esc(d.defaultUnit || "")}">
               </div>
+              ${(d.aliases || []).length > 0 ? `
+              <div class="item-aliases-section">
+                <div class="item-alias-tags">
+                  ${(d.aliases || []).map((a, idx) => `
+                    <span class="tag-chip tag-alias tag-removeable">
+                      ${esc(a)}
+                      <button type="button" class="tag-remove-btn" data-ie-del-alias="${idx}">${svgIcon("x", "icon-sm")}</button>
+                    </span>
+                  `).join("")}
+                </div>
+                <div class="item-alias-input-row">
+                  <div class="input-wrap tag-input-wrap">
+                    ${svgIcon("tags", "icon-sm")}
+                    <input id="ie-alias-input" type="text" placeholder="">
+                  </div>
+                  <button type="button" id="ie-add-alias" class="icon-btn" style="width:34px;height:34px;">
+                    ${svgIcon("plus", "icon-sm")}
+                  </button>
+                </div>
+              </div>` : `
+              <div class="item-alias-input-row">
+                <div class="input-wrap tag-input-wrap">
+                  ${svgIcon("tags", "icon-sm")}
+                  <input id="ie-alias-input" type="text" placeholder="">
+                </div>
+                <button type="button" id="ie-add-alias" class="icon-btn" style="width:34px;height:34px;">
+                  ${svgIcon("plus", "icon-sm")}
+                </button>
+              </div>`}
               <div class="icon-grid">
                 ${this.store.categories
                   .map(
@@ -1887,6 +1969,33 @@ class App {
           this.render();
         });
       });
+
+      // Item alias management
+      const ieAliasInput = document.getElementById("ie-alias-input");
+      const ieAddAlias = document.getElementById("ie-add-alias");
+      const handleAliasAdd = () => {
+        const val = (ieAliasInput?.value || "").trim();
+        if (!val || !m.draft.aliases) return;
+        if (m.draft.aliases.includes(val)) return;
+        m.draft.aliases.push(val);
+        ieAliasInput.value = "";
+        this.render();
+      };
+      ieAddAlias?.addEventListener("click", handleAliasAdd);
+      ieAliasInput?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          handleAliasAdd();
+        }
+      });
+      this.root.querySelectorAll("[data-ie-del-alias]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.ieDelAlias);
+          m.draft.aliases.splice(idx, 1);
+          this.render();
+        });
+      });
+
       document.getElementById("modal-item-form")?.addEventListener("submit", async (e) => {
         e.preventDefault();
         m.draft.name = nameEl.value.trim();

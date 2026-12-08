@@ -902,6 +902,50 @@ svg {
   margin-bottom: 14px;
 }
 
+/* Two-column detail layout */
+.detail-layout {
+  display: flex;
+  gap: 14px;
+  height: calc(100dvh - 140px);
+}
+
+.detail-layout-left {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.detail-layout-left::-webkit-scrollbar {
+  display: none;
+}
+
+.detail-layout-right {
+  width: 380px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.detail-layout-right::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .detail-layout.two-col {
+    flex-direction: column;
+    height: auto;
+  }
+
+  .detail-layout-left,
+  .detail-layout-right {
+    width: 100%;
+    overflow-y: visible;
+  }
+}
+
 /* Recipe Cover Hero */
 .recipe-cover-hero {
   position: relative;

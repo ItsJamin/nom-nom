@@ -391,6 +391,15 @@ export class SyncStore {
     let item = this.items.find((i) => normName(i.name) === norm);
     if (item) return item;
 
+    // Also check aliases
+    if (!item) {
+      item = this.items.find((i) => {
+        const aliases = i.aliases || [];
+        return aliases.some(a => normName(a) === norm);
+      });
+    }
+    if (item) return item;
+
     const predicted = categoryId || this.predictCategory(clean);
     const tempId = `tmp-${uuid()}`;
     item = {
@@ -443,30 +452,28 @@ export class SyncStore {
     };
 
     // Smart merge with unchecked entry of same item & compatible unit
-    // Only merge if recipe_id matches (or neither has one)
+    // Only merge if recipe_id matches exactly (both same value, including both null)
     const existingUnchecked = this.grocery.filter((g) => g.itemId === item.id && !g.checked);
     for (const row of existingUnchecked) {
-      const existingRecipeId = row.recipeId || null;
-      // Skip merge if both have different recipeIds
-      if (recipeId && existingRecipeId && recipeId !== existingRecipeId) {
+      // Skip merge if recipe sources differ (including null vs non-null)
+      if (row.recipeId !== recipeId) {
         continue;
       }
       const merged = mergeAmounts(row.amount, row.unit, numAmount, cleanUnit);
       if (merged.ok) {
-        const newRecipeId = recipeId || existingRecipeId;
         row.amount = merged.amount;
         row.unit = merged.unit;
         row.updatedAt = Date.now();
-        row.recipeId = newRecipeId;
-        row.recipeName = recipeId ? recipeName : row.recipeName;
+        row.recipeId = recipeId;
+        row.recipeName = recipeName;
         await putRow("grocery", row);
         this.emit();
         await this.enqueue("grocery_patch", {
           id: row.id,
           amount: row.amount,
           unit: row.unit,
-          recipeId: newRecipeId,
-          recipeName: row.recipeName,
+          recipeId,
+          recipeName,
           historyEvent,
         });
         return row;
@@ -475,31 +482,25 @@ export class SyncStore {
 
     // Or uncheck a checked entry for the same item
     const existingChecked = this.grocery.find((g) => g.itemId === item.id && g.checked);
-    if (existingChecked) {
-      const existingRecipeId = existingChecked.recipeId || null;
-      if (recipeId && existingRecipeId && recipeId !== existingRecipeId) {
-        // Don't uncheck/merge different recipe entries, fall through to create new
-      } else {
-        const newRecipeId = recipeId || existingRecipeId;
-        existingChecked.checked = false;
-        existingChecked.amount = numAmount;
-        existingChecked.unit = cleanUnit;
-        existingChecked.updatedAt = Date.now();
-        existingChecked.recipeId = newRecipeId;
-        existingChecked.recipeName = recipeId ? recipeName : existingChecked.recipeName;
-        await putRow("grocery", existingChecked);
-        this.emit();
-        await this.enqueue("grocery_patch", {
-          id: existingChecked.id,
-          checked: false,
-          amount: existingChecked.amount,
-          unit: existingChecked.unit,
-          recipeId: newRecipeId,
-          recipeName: existingChecked.recipeName,
-          historyEvent,
-        });
-        return existingChecked;
-      }
+    if (existingChecked && existingChecked.recipeId === recipeId) {
+      existingChecked.checked = false;
+      existingChecked.amount = numAmount;
+      existingChecked.unit = cleanUnit;
+      existingChecked.updatedAt = Date.now();
+      existingChecked.recipeId = recipeId;
+      existingChecked.recipeName = recipeName;
+      await putRow("grocery", existingChecked);
+      this.emit();
+      await this.enqueue("grocery_patch", {
+        id: existingChecked.id,
+        checked: false,
+        amount: existingChecked.amount,
+        unit: existingChecked.unit,
+        recipeId,
+        recipeName,
+        historyEvent,
+      });
+      return existingChecked;
     }
 
     const entry = {
@@ -623,6 +624,7 @@ export class SyncStore {
       name: item.name,
       categoryId: item.categoryId,
       defaultUnit: item.defaultUnit,
+      aliases: item.aliases || [],
     });
   }
 
