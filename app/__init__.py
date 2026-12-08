@@ -52,10 +52,17 @@ def create_app(test_config: dict | None = None) -> Flask:
     )
     base_path = normalize_base_path(raw_prefix)
 
+    allow_user_creation = os.environ.get("NOMNOM_ALLOW_USER_CREATION", "true").lower() not in (
+        "false",
+        "0",
+        "no",
+    )
+
     app.config.from_mapping(
         DATABASE_PATH=default_db_path,
         CATEGORIZER=Categorizer(extra_rules_dir=extra_rules_dir),
         BASE_PATH=base_path,
+        ALLOW_USER_CREATION=allow_user_creation,
     )
 
     if test_config:

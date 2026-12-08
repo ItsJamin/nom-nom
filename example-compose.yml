@@ -9,6 +9,8 @@ services:
       - nomnom_data:/data
     environment:
       - NOMNOM_DB_PATH=/data/nomnom.db
+      # Set to false to disable new user registration (default: true)
+      - NOMNOM_ALLOW_USER_CREATION=${NOMNOM_ALLOW_USER_CREATION:-true}
       # Set to true to serve HTTPS directly (required for PWA install on non-localhost origins)
       - NOMNOM_HTTPS=${NOMNOM_HTTPS:-false}
       # Optional: for reverse proxy with subroute

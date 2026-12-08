@@ -467,6 +467,8 @@ def auth_me():
 
 @bp.post("/api/auth/register")
 def auth_register():
+    if not current_app.config.get("ALLOW_USER_CREATION", True):
+        return jsonify({"error": "registration_disabled"}), 403
     data = request.get_json(silent=True) or {}
     username = " ".join(str(data.get("username") or "").strip().split())
     password = str(data.get("password") or "")

@@ -17,7 +17,9 @@ Self-hosted, offline-first grocery shopping list and recipe manager with a unive
    cd nom-nom
    ```
 
-2. Start the container in the background:
+2. Rename `example-compose.yml` to `docker-compose.yml`
+
+3. Start the container in the background:
 
    ```bash
    docker compose up -d --build
@@ -25,7 +27,7 @@ Self-hosted, offline-first grocery shopping list and recipe manager with a unive
 
    This builds the image, initializes the SQLite database at `/data/nomnom.db` inside the persistent `nomnom_data` volume, and exposes the app on port **4949**.
 
-3. Open NomNom in your browser:
+4. Open NomNom in your browser:
 
    - Locally: `http://localhost:4949`
    - On your network: `http://<server-ip>:4949` (or `https://<server-ip>:4949` when HTTPS is enabled)
@@ -52,7 +54,35 @@ You have two options:
 
 2. HTTPS via a Reverse Proxy (Caddy, Traefik, Nginx):
 
-   Keep `NOMNOM_HTTPS=false` and terminate TLS in your reverse proxy forwarding to `http://<host>:4949`. NomNom respects `X-Forwarded-Proto` / `X-Forwarded-Host` headers via `ProxyFix`.
+   Keep `NOMNOM_HTTPS=false` and terminate TLS in your reverse proxy forwarding to `http://<host>:4949`. NomNom respects `X-Forwarded-Proto`, `X-Forwarded-Host`, and `X-Forwarded-Prefix` headers via `ProxyFix`.
+
+   If you host NomNom under a subpath (e.g. `https://domain.com/example_prefix/`), set `NOMNOM_URL_PREFIX=/example_prefix` in [docker-compose.yml](docker-compose.yml) (this works whether your reverse proxy strips `/example_prefix` or forwards it intact):
+
+   - Caddy:
+
+     ```caddyfile
+     domain.com {
+       redir /example_prefix /example_prefix/
+       handle_path /example_prefix/* {
+         reverse_proxy nomnom:4949
+       }
+     }
+     ```
+
+   - Nginx:
+
+     ```nginx
+     location = /example_prefix {
+       return 301 /example_prefix/;
+     }
+     location /example_prefix/ {
+       proxy_pass http://127.0.0.1:4949/;
+       proxy_set_header Host $host;
+       proxy_set_header X-Forwarded-Proto $scheme;
+       proxy_set_header X-Forwarded-Prefix /example_prefix;
+       proxy_buffering off;
+     }
+     ```
 
 4. Check status / logs if needed:
 
@@ -66,6 +96,7 @@ You have two options:
 In [docker-compose.yml](docker-compose.yml), you can customize:
 
 - Port: Change `"4949:4949"` to `"<host-port>:4949"` to expose a different host port.
+- Subpath / Reverse Proxy Prefix: Set `NOMNOM_URL_PREFIX=/example_prefix` when serving under `https://domain.com/example_prefix/`.
 - HTTPS: Set `NOMNOM_HTTPS=true`, optional `NOMNOM_HTTPS_HOST`, and optional `NOMNOM_SSL_CERT` / `NOMNOM_SSL_KEY`.
 - Database path: `NOMNOM_DB_PATH` (default: `/data/nomnom.db` inside the `nomnom_data` volume).
 - Custom categorizer rules: Uncomment `NOMNOM_RULES_DIR=/rules` and mount a host directory containing additional `*.json` rule files (same schema as `app/categorizer/rules/de.json`) to extend auto-categorization to other languages or custom items.
