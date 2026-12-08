@@ -4,6 +4,7 @@ import json
 import re
 from typing import Any
 
+
 UNICODE_FRACTIONS = {
     "½": 0.5,
     "⅓": 1 / 3,
@@ -55,6 +56,8 @@ KNOWN_UNITS = {
     "stk.": "Stk",
     "pcs": "pcs",
     "bund": "Bund",
+    "bündel": "Bund",
+    "bündeln": "Bund",
     "pck": "Pck",
     "pck.": "Pck",
     "packung": "Pck",
@@ -65,12 +68,15 @@ KNOWN_UNITS = {
     "glas": "Glas",
     "gläser": "Gläser",
     "becher": "Becher",
+    "knolle": "Knolle",
+    "knollen": "Knolle",
     "zehe": "Zehe",
     "zehen": "Zehen",
     "scheibe": "Scheibe",
     "scheiben": "Scheiben",
     "zweig": "Zweig",
     "zweige": "Zweige",
+    "stängel": "Stängel",
     "oz": "oz",
     "lb": "lb",
     "lbs": "lb",
