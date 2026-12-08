@@ -1061,6 +1061,7 @@ svg {
   padding: 8px 10px;
   border-radius: 10px;
   background: var(--bg);
+  overflow: hidden;
 }
 
 .step-list {
