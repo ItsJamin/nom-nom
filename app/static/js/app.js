@@ -633,6 +633,7 @@ class App {
                 ${categoryBadge(cat, true)}
                 ${qtyText ? `<span class="qty-pill">${esc(qtyText)}</span>` : ""}
                 <span>${esc(ing.name)}</span>
+                ${ing.comment ? `<span class="ing-comment">${esc(ing.comment)}</span>` : ""}
               </div>
             `;
           })
@@ -1016,6 +1017,10 @@ class App {
                     </div>
                     <div class="input-wrap name-box" style="min-height:38px;">
                       <input data-re-ing-name="${idx}" list="shared-items-dl" type="text" value="${esc(ing.name || "")}">
+                    </div>
+                    <div class="input-wrap comment-box" style="min-height:38px;flex:1.5;">
+                      ${svgIcon("lightbulb", "icon-sm")}
+                      <input data-re-ing-comment="${idx}" type="text" value="${esc(ing.comment || "")}">
                     </div>
                     <button type="button" class="icon-btn" style="width:34px;height:34px;" data-re-del-ing="${idx}">${svgIcon("x", "icon-sm")}</button>
                   </div>
@@ -1403,7 +1408,7 @@ class App {
           servings: 2,
           prepMinutes: "",
           cookMinutes: "",
-          ingredients: [{ amount: "", unit: "", name: "" }],
+          ingredients: [{ amount: "", unit: "", name: "", comment: "" }],
           steps: [""],
           tags: [],
         },
@@ -1476,7 +1481,7 @@ class App {
           cookMinutes: r.cookMinutes ?? "",
           ingredients: (r.ingredients || []).length
             ? r.ingredients.map((i) => ({ ...i }))
-            : [{ amount: "", unit: "", name: "" }],
+            : [{ amount: "", unit: "", name: "", comment: "" }],
           steps: (r.steps || []).length ? [...r.steps] : [""],
           tags: [...(r.tags || [])],
           coverFilename: r.coverFilename || null,
@@ -1666,6 +1671,7 @@ class App {
       amount: document.querySelector(`[data-re-ing-amt="${idx}"]`)?.value ?? ing.amount,
       unit: document.querySelector(`[data-re-ing-unit="${idx}"]`)?.value ?? ing.unit,
       name: document.querySelector(`[data-re-ing-name="${idx}"]`)?.value ?? ing.name,
+      comment: document.querySelector(`[data-re-ing-comment="${idx}"]`)?.value ?? ing.comment,
     }));
 
     d.steps = d.steps.map(
@@ -1771,14 +1777,14 @@ class App {
 
       document.getElementById("re-add-ing")?.addEventListener("click", () => {
         this._syncRecipeDraftFromDom();
-        m.draft.ingredients.push({ amount: "", unit: "", name: "" });
+        m.draft.ingredients.push({ amount: "", unit: "", name: "", comment: "" });
         this.render();
       });
       this.root.querySelectorAll("[data-re-del-ing]").forEach((btn) => {
         btn.addEventListener("click", () => {
           this._syncRecipeDraftFromDom();
           m.draft.ingredients.splice(Number(btn.dataset.reDelIng), 1);
-          if (!m.draft.ingredients.length) m.draft.ingredients.push({ amount: "", unit: "", name: "" });
+          if (!m.draft.ingredients.length) m.draft.ingredients.push({ amount: "", unit: "", name: "", comment: "" });
           this.render();
         });
       });
@@ -1907,6 +1913,7 @@ class App {
               amount: i.amount !== "" && i.amount != null ? Number(i.amount) : null,
               unit: normalizeUnit(i.unit),
               name: i.name.trim(),
+              comment: i.comment?.trim() || "",
             })),
           steps: d.steps.map((s) => s.trim()).filter(Boolean),
           tags: d.tags || [],

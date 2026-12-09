@@ -1108,6 +1108,12 @@ svg {
   overflow: hidden;
 }
 
+.ing-comment {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-style: italic;
+}
+
 .step-list {
   display: flex;
   flex-direction: column;

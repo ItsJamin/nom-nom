@@ -111,11 +111,23 @@ def _parse_number(token: str) -> float | None:
         return None
 
 
+def _extract_comment(text: str) -> tuple[str, str]:
+    """Extract the last parenthetical phrase from text.
+
+    Returns (comment, clean_text) where comment is the content inside the
+    last pair of parentheses, or ('', text) if no parentheses are found.
+    """
+    m = re.match(r"^(.*)\s*\((.+)\)\s*$", text)
+    if m:
+        return m.group(2).strip(), m.group(1).strip()
+    return "", text
+
+
 def parse_ingredient_line(line: str) -> dict[str, Any]:
     """Parse an ingredient string like '250 g Mehl' or '1/2 TL Zimt' into structured parts."""
     raw = " ".join(line.strip().split())
     if not raw:
-        return {"amount": None, "unit": "", "name": ""}
+        return {"amount": None, "unit": "", "name": "", "comment": ""}
 
     # Match leading amount: e.g. "1 1/2", "1/2", "2-3", "250", "1,5", "½"
     m = re.match(
@@ -123,7 +135,8 @@ def parse_ingredient_line(line: str) -> dict[str, Any]:
         raw,
     )
     if not m:
-        return {"amount": None, "unit": "", "name": raw}
+        comment, clean_name = _extract_comment(raw)
+        return {"amount": None, "unit": "", "name": clean_name, "comment": comment}
 
     num_str = m.group(1).strip()
     rest = m.group(2).strip()
@@ -147,22 +160,29 @@ def parse_ingredient_line(line: str) -> dict[str, Any]:
 
     # Check if next token is a known unit
     if not rest:
-        return {"amount": round(amount, 4), "unit": "", "name": raw}
+        comment, clean_name = _extract_comment(raw)
+        return {"amount": None, "unit": "", "name": clean_name, "comment": comment}
 
     tokens = rest.split(None, 1)
     first_word = tokens[0].rstrip(",;:")
     canonical = KNOWN_UNITS.get(first_word.casefold())
     if canonical and len(tokens) > 1:
+        name = tokens[1].strip()
+        comment, clean_name = _extract_comment(name)
         return {
             "amount": round(amount, 4),
             "unit": canonical,
-            "name": tokens[1].strip(),
+            "name": clean_name,
+            "comment": comment,
         }
 
+    name = rest
+    comment, clean_name = _extract_comment(name)
     return {
         "amount": round(amount, 4),
         "unit": "",
-        "name": rest,
+        "name": clean_name,
+        "comment": comment,
     }
 
 
@@ -176,7 +196,7 @@ def format_amount(amount: float | int | None) -> str:
     return f"{rounded:g}"
 
 
-def format_ingredient_line(amount: float | None, unit: str, name: str) -> str:
+def format_ingredient_line(amount: float | None, unit: str, name: str, comment: str = "") -> str:
     """Build a Schema.org recipeIngredient string from structured parts."""
     clean_name = " ".join(name.strip().split())
     clean_unit = unit.strip()
@@ -189,7 +209,10 @@ def format_ingredient_line(amount: float | None, unit: str, name: str) -> str:
         parts.append(clean_unit)
     if clean_name:
         parts.append(clean_name)
-    return " ".join(parts)
+    result = " ".join(parts)
+    if comment:
+        result += f" ({comment})"
+    return result
 
 
 def minutes_to_iso_duration(minutes: int | float | None) -> str:
@@ -333,7 +356,8 @@ def normalize_recipe_jsonld(payload: Any) -> dict[str, Any]:
                 else:
                     amt = None
                 unit = str(ing.get("unit") or "").strip()
-                recipe_ingredients.append(format_ingredient_line(amt, unit, name))
+                comment = str(ing.get("comment") or "").strip()
+                recipe_ingredients.append(format_ingredient_line(amt, unit, name, comment))
     elif isinstance(raw.get("recipeIngredient"), list):
         for ing in raw["recipeIngredient"]:
             s = " ".join(str(ing).strip().split())
