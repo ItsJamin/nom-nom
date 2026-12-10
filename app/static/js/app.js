@@ -725,9 +725,9 @@ class App {
           ${svgIcon("search", "icon-sm")}
           <input id="item-search" type="search" value="${esc(this.state.itemSearch)}">
         </div>
-        <button type="button" id="btn-export-history" class="icon-btn">
+        <!--<button type="button" id="btn-export-history" class="icon-btn">
           ${svgIcon("download", "icon-sm")}
-        </button>
+        </button>-->
         <button type="button" id="btn-new-item" class="icon-btn primary">
           ${svgIcon("plus", "icon")}
         </button>

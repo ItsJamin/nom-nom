@@ -62,7 +62,7 @@ export const CATEGORY_PATHS = {
   coffee: `<path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" y1="2" x2="6" y2="4"/><line x1="10" y1="2" x2="10" y2="4"/><line x1="14" y1="2" x2="14" y2="4"/>`,
   egg: `<path d="M12 22c6.23-.05 7.87-5.57 7.5-10-.36-4.34-3.95-9.96-7.5-10-3.55.04-7.14 5.66-7.5 10-.37 4.43 1.27 9.95 7.5 10z"/>`,
   soapDispenser: `<path d="M10 4h4"/><path d="M12 4V2"/><path d="M12 2h5l2 2"/><path d="M12 4v3"/><path d="M9 7h6"/><path d="M8 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2"/><path d="M6 12h12"/>`,
-  paw: `<path d="M12 14c-2.2 0-3.5 2.2-5 3.6C5.6 19 6.2 22 9 22c1.1 0 2-.5 3-.5s1.9.5 3 .5c2.8 0 3.4-3 2-4.4-1.5-1.4-2.8-3.6-5-3.6Z"/><ellipse cx="5" cy="11" rx="2" ry="2.5" transform="rotate(-20 5 11)"/><ellipse cx="10" cy="7" rx="2" ry="2.5" transform="rotate(-8 10 7)"/><ellipse cx="15" cy="7" rx="2" ry="2.5" transform="rotate(8 15 7)"/><ellipse cx="19" cy="11" rx="2" ry="2.5" transform="rotate(20 19 11)"/>`,
+  paw: `<circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/>`,
 };
 
 export const CATEGORY_COLOR_PALETTE = [
