@@ -572,9 +572,6 @@ class App {
         <div class="recipe-cover-hero-content">
           <h1 class="cover-title">${esc(recipe.title)}</h1>
           ${recipe.description ? `<p class="cover-desc">${esc(recipe.description)}</p>` : ""}
-          <div class="cover-actions">
-            ${recipe.coverFilename ? `<button type="button" id="btn-remove-cover" class="icon-btn">${svgIcon("trash", "icon-sm")}</button>` : ""}
-          </div>
         </div>
       </div>
     ` : "";
@@ -995,7 +992,7 @@ class App {
                   <input type="file" accept="image/png,image/jpeg,image/webp" id="re-cover-upload" style="display:none;">
                 </div>` : `
                 <label class="cover-upload-zone" for="re-cover-upload-new">
-                  ${svgIcon("image", "icon-lg")}
+                  ${svgIcon("camera", "icon-lg")}
                   <input type="file" accept="image/png,image/jpeg,image/webp" id="re-cover-upload-new" style="display:none;">
                 </label>`}
               </div>
@@ -1018,7 +1015,7 @@ class App {
                     <div class="input-wrap name-box" style="min-height:38px;">
                       <input data-re-ing-name="${idx}" list="shared-items-dl" type="text" value="${esc(ing.name || "")}">
                     </div>
-                    <div class="input-wrap comment-box" style="min-height:38px;flex:1.5;">
+                    <div class="input-wrap comment-box" style="min-height:38px;flex:0.5;">
                       ${svgIcon("lightbulb", "icon-sm")}
                       <input data-re-ing-comment="${idx}" type="text" value="${esc(ing.comment || "")}">
                     </div>
@@ -1419,25 +1416,6 @@ class App {
     document.getElementById("btn-import-recipe")?.addEventListener("click", () => {
       this.state.modal = { type: "importRecipe", raw: "", error: false };
       this.render();
-    });
-
-    // Remove cover button
-    this.root.querySelectorAll("[id='btn-remove-cover']").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const rid = this.state.selectedRecipeId;
-        if (!rid) return;
-        try {
-          const res = await fetch(appUrl(`api/recipes/${encodeURIComponent(rid)}/cover`), {
-            method: "DELETE",
-          });
-          if (res.ok) {
-            await this.store.syncNow();
-            this.showToast(true);
-          }
-        } catch {
-          this.showToast(false);
-        }
-      });
     });
 
     this.root.querySelectorAll("[data-open-recipe]").forEach((btn) => {

@@ -906,7 +906,7 @@ svg {
 .detail-layout {
   display: flex;
   gap: 14px;
-  height: calc(100dvh - 140px);
+  height: 85dvh;
 }
 
 .detail-layout-left {
