@@ -694,10 +694,14 @@ svg {
 }
 
 .recipe-card {
-  padding: 16px;
+  padding: 0;
+  overflow: hidden;
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 0;
   text-align: left;
   cursor: pointer;
   transition: transform 0.12s, border-color 0.15s;
@@ -738,9 +742,50 @@ svg {
 .recipe-card-cover {
   width: 100%;
   height: 120px;
+  flex-shrink: 0;
   background-size: cover;
   background-position: center;
+  background-repeat: no-repeat;
   position: relative;
+}
+
+.recipe-shared-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(45, 36, 28, 0.72);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.recipe-shared-pill {
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--brown-soft);
+  color: var(--brown);
+}
+
+.visibility-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: var(--surface-soft);
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+
+.visibility-tabs .auth-mode-btn.active-public {
+  background: var(--green-soft);
+  color: var(--green-dark);
 }
 
 .recipe-card-cover:not([style*="background-image"]) {
@@ -761,6 +806,7 @@ svg {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  flex: 1;
 }
 
 .recipe-card-tags {
@@ -949,9 +995,11 @@ svg {
 /* Recipe Cover Hero */
 .recipe-cover-hero {
   position: relative;
+  width: 100%;
   height: 220px;
   background-size: cover;
   background-position: center;
+  background-repeat: no-repeat;
   border-radius: var(--radius);
   overflow: hidden;
   margin-bottom: 14px;

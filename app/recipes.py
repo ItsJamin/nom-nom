@@ -388,7 +388,7 @@ def normalize_recipe_jsonld(payload: Any) -> dict[str, Any]:
     return doc
 
 
-def recipe_row_to_api(row: Any) -> dict[str, Any]:
+def recipe_row_to_api(row: Any, current_user_id: int | None = None) -> dict[str, Any]:
     """Convert a SQLite recipe row into an API dictionary with both JSON-LD and parsed view fields."""
     doc = json.loads(row["data"])
     parsed_ingredients = [parse_ingredient_line(line) for line in doc.get("recipeIngredient", [])]
@@ -400,8 +400,14 @@ def recipe_row_to_api(row: Any) -> dict[str, Any]:
     cover_filename = None
     if "cover_filename" in row.keys():
         cover_filename = row["cover_filename"]
+    user_id = row["user_id"] if "user_id" in row.keys() else None
+    is_public = bool(row["is_public"]) if "is_public" in row.keys() else False
+    is_owner = (user_id == current_user_id) if (current_user_id is not None and user_id is not None) else True
     return {
         "id": row["id"],
+        "userId": user_id,
+        "isOwner": is_owner,
+        "isPublic": is_public,
         "title": row["title"],
         "description": doc.get("description", ""),
         "servings": _parse_yield(doc.get("recipeYield")),

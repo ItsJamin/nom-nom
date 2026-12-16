@@ -1039,6 +1039,23 @@ def clear_checked_grocery():
 # ---------------------------------------------------------------------------
 
 
+def _parse_is_public(data: dict[str, Any], default: bool = False) -> int:
+    """Parse boolean visibility flag from API payload."""
+    if "isPublic" in data:
+        return 1 if data.get("isPublic") else 0
+    if "is_public" in data:
+        return 1 if data.get("is_public") else 0
+    return 1 if default else 0
+
+
+def _publish_recipe_update(user_id: int, ts: int, shared: bool) -> None:
+    """Broadcast recipe changes globally when public visibility may be affected."""
+    if shared:
+        broker.publish_all("recipes_updated", {"ts": ts})
+    else:
+        broker.publish_user(user_id, "recipes_updated", {"ts": ts})
+
+
 @bp.get("/api/recipes")
 @login_required
 def list_recipes():
@@ -1047,12 +1064,12 @@ def list_recipes():
     rows = db.execute(
         """
         SELECT * FROM recipes
-        WHERE user_id = ? AND deleted = 0
+        WHERE (user_id = ? OR is_public = 1) AND deleted = 0
         ORDER BY title COLLATE NOCASE ASC
         """,
         (user["id"],),
     ).fetchall()
-    return jsonify({"recipes": [recipe_row_to_api(r) for r in rows]})
+    return jsonify({"recipes": [recipe_row_to_api(r, user["id"]) for r in rows]})
 
 
 @bp.post("/api/recipes")
@@ -1072,6 +1089,13 @@ def create_recipe():
     ts = now_ms()
     db = get_db()
 
+    existing = db.execute("SELECT user_id, is_public FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
+    if existing is not None and existing["user_id"] != user["id"]:
+        return jsonify({"error": "forbidden"}), 403
+
+    was_public = bool(existing["is_public"]) if existing is not None else False
+    is_public = _parse_is_public(data, default=was_public)
+
     raw_tags = data.get("tags", [])
     if isinstance(raw_tags, str):
         tags_str = raw_tags
@@ -1082,22 +1106,23 @@ def create_recipe():
 
     db.execute(
         """
-        INSERT INTO recipes (id, user_id, title, data, tags, updated_at, deleted)
-        VALUES (?, ?, ?, ?, ?, ?, 0)
+        INSERT INTO recipes (id, user_id, title, data, tags, is_public, updated_at, deleted)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0)
         ON CONFLICT(id) DO UPDATE SET
             title = excluded.title,
             data = excluded.data,
             tags = excluded.tags,
+            is_public = excluded.is_public,
             updated_at = excluded.updated_at,
             deleted = 0
         WHERE recipes.user_id = excluded.user_id
         """,
-        (recipe_id, user["id"], doc["name"], json.dumps(doc, ensure_ascii=False), tags_str, ts),
+        (recipe_id, user["id"], doc["name"], json.dumps(doc, ensure_ascii=False), tags_str, is_public, ts),
     )
     db.commit()
     row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
-    broker.publish_user(user["id"], "recipes_updated", {"ts": ts})
-    return jsonify({"recipe": recipe_row_to_api(row)}), 201
+    _publish_recipe_update(user["id"], ts, was_public or bool(is_public))
+    return jsonify({"recipe": recipe_row_to_api(row, user["id"])}), 201
 
 
 @bp.put("/api/recipes/<recipe_id>")
@@ -1107,11 +1132,13 @@ def update_recipe(recipe_id: str):
     data = request.get_json(silent=True) or {}
     db = get_db()
     existing = db.execute(
-        "SELECT * FROM recipes WHERE id = ? AND user_id = ? AND deleted = 0",
-        (recipe_id, user["id"]),
+        "SELECT * FROM recipes WHERE id = ? AND deleted = 0",
+        (recipe_id,),
     ).fetchone()
     if existing is None:
         return jsonify({"error": "not_found"}), 404
+    if existing["user_id"] != user["id"]:
+        return jsonify({"error": "forbidden"}), 403
 
     try:
         doc = normalize_recipe_jsonld(data)
@@ -1131,18 +1158,21 @@ def update_recipe(recipe_id: str):
     else:
         tags_str = existing["tags"]
 
+    was_public = bool(existing["is_public"]) if "is_public" in existing.keys() else False
+    is_public = _parse_is_public(data, default=was_public)
+
     db.execute(
         """
         UPDATE recipes
-        SET title = ?, data = ?, tags = ?, updated_at = ?
+        SET title = ?, data = ?, tags = ?, is_public = ?, updated_at = ?
         WHERE id = ? AND user_id = ?
         """,
-        (doc["name"], json.dumps(doc, ensure_ascii=False), tags_str, ts, recipe_id, user["id"]),
+        (doc["name"], json.dumps(doc, ensure_ascii=False), tags_str, is_public, ts, recipe_id, user["id"]),
     )
     db.commit()
     row = db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
-    broker.publish_user(user["id"], "recipes_updated", {"ts": ts})
-    return jsonify({"recipe": recipe_row_to_api(row)})
+    _publish_recipe_update(user["id"], ts, was_public or bool(is_public))
+    return jsonify({"recipe": recipe_row_to_api(row, user["id"])})
 
 
 @bp.delete("/api/recipes/<recipe_id>")
@@ -1150,8 +1180,17 @@ def update_recipe(recipe_id: str):
 def delete_recipe(recipe_id: str):
     user = get_current_user()
     db = get_db()
+    existing = db.execute(
+        "SELECT user_id, is_public FROM recipes WHERE id = ? AND deleted = 0",
+        (recipe_id,),
+    ).fetchone()
+    if existing is None:
+        return jsonify({"error": "not_found"}), 404
+    if existing["user_id"] != user["id"]:
+        return jsonify({"error": "forbidden"}), 403
+
     ts = now_ms()
-    cur = db.execute(
+    db.execute(
         """
         UPDATE recipes
         SET deleted = 1, updated_at = ?
@@ -1160,9 +1199,7 @@ def delete_recipe(recipe_id: str):
         (ts, recipe_id, user["id"]),
     )
     db.commit()
-    if cur.rowcount == 0:
-        return jsonify({"error": "not_found"}), 404
-    broker.publish_user(user["id"], "recipes_updated", {"ts": ts})
+    _publish_recipe_update(user["id"], ts, bool(existing["is_public"]))
     return jsonify({"ok": True})
 
 
@@ -1172,7 +1209,7 @@ def export_recipe(recipe_id: str):
     user = get_current_user()
     db = get_db()
     row = db.execute(
-        "SELECT * FROM recipes WHERE id = ? AND user_id = ? AND deleted = 0",
+        "SELECT * FROM recipes WHERE id = ? AND (user_id = ? OR is_public = 1) AND deleted = 0",
         (recipe_id, user["id"]),
     ).fetchone()
     if row is None:
@@ -1190,11 +1227,13 @@ def upload_cover(recipe_id: str):
     user = get_current_user()
     db = get_db()
     row = db.execute(
-        "SELECT * FROM recipes WHERE id = ? AND user_id = ? AND deleted = 0",
-        (recipe_id, user["id"]),
+        "SELECT * FROM recipes WHERE id = ? AND deleted = 0",
+        (recipe_id,),
     ).fetchone()
     if row is None:
         return jsonify({"error": "not_found"}), 404
+    if row["user_id"] != user["id"]:
+        return jsonify({"error": "forbidden"}), 403
 
     file = request.files.get("cover")
     if not file or not file.filename:
@@ -1262,8 +1301,8 @@ def upload_cover(recipe_id: str):
         (safe_out_name, ts, recipe_id, user["id"]),
     )
     db.commit()
-    broker.publish_user(user["id"], "recipes_updated", {"ts": ts})
-    return jsonify({"recipe": recipe_row_to_api(db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone())})
+    _publish_recipe_update(user["id"], ts, bool(row["is_public"]))
+    return jsonify({"recipe": recipe_row_to_api(db.execute("SELECT * FROM recipes WHERE id = ?", (recipe_id,)).fetchone(), user["id"])})
 
 
 @bp.get("/api/recipes/<recipe_id>/cover")
@@ -1272,7 +1311,7 @@ def get_cover(recipe_id: str):
     user = get_current_user()
     db = get_db()
     row = db.execute(
-        "SELECT * FROM recipes WHERE id = ? AND user_id = ? AND deleted = 0",
+        "SELECT * FROM recipes WHERE id = ? AND (user_id = ? OR is_public = 1) AND deleted = 0",
         (recipe_id, user["id"]),
     ).fetchone()
     if row is None:
@@ -1292,11 +1331,13 @@ def delete_cover(recipe_id: str):
     user = get_current_user()
     db = get_db()
     row = db.execute(
-        "SELECT * FROM recipes WHERE id = ? AND user_id = ? AND deleted = 0",
-        (recipe_id, user["id"]),
+        "SELECT * FROM recipes WHERE id = ? AND deleted = 0",
+        (recipe_id,),
     ).fetchone()
     if row is None:
         return jsonify({"error": "not_found"}), 404
+    if row["user_id"] != user["id"]:
+        return jsonify({"error": "forbidden"}), 403
     filename = row["cover_filename"] if "cover_filename" in row.keys() else None
     ts = now_ms()
     if filename:
@@ -1308,7 +1349,7 @@ def delete_cover(recipe_id: str):
             (ts, recipe_id, user["id"]),
         )
         db.commit()
-        broker.publish_user(user["id"], "recipes_updated", {"ts": ts})
+        _publish_recipe_update(user["id"], ts, bool(row["is_public"]))
     return jsonify({"ok": True})
 
 
@@ -1351,8 +1392,9 @@ def sync_pull():
             (user["id"],),
         ).fetchall()
         recipe_rows = db.execute(
-            "SELECT * FROM recipes WHERE user_id = ? AND deleted = 0", (user["id"],)
+            "SELECT * FROM recipes WHERE (user_id = ? OR is_public = 1) AND deleted = 0", (user["id"],)
         ).fetchall()
+        recipes_payload = [recipe_row_to_api(r, user["id"]) for r in recipe_rows]
         delta = False
     else:
         item_rows = db.execute("SELECT * FROM items WHERE updated_at >= ?", (since,)).fetchall()
@@ -1366,17 +1408,21 @@ def sync_pull():
             (user["id"], since),
         ).fetchall()
         recipe_rows = db.execute(
-            "SELECT * FROM recipes WHERE user_id = ? AND updated_at >= ?", (user["id"], since)
+            "SELECT * FROM recipes WHERE updated_at >= ?", (since,)
         ).fetchall()
+        recipes_payload = []
+        for r in recipe_rows:
+            if r["user_id"] == user["id"] or (r["is_public"] and not r["deleted"]):
+                recipes_payload.append(recipe_row_to_api(r, user["id"]))
+            else:
+                recipes_payload.append(
+                    {"id": r["id"], "deleted": True, "updatedAt": r["updated_at"]}
+                )
         delta = True
 
-    all_tags = set()
-    for r in recipe_rows:
-        if "tags" in r.keys() and r["tags"]:
-            for t in str(r["tags"]).split(","):
-                t = t.strip()
-                if t:
-                    all_tags.add(t)
+    all_tags = sorted(
+        {t for r in recipes_payload if not r.get("deleted") for t in r.get("tags", [])}
+    )
 
     return jsonify(
         {
@@ -1385,8 +1431,8 @@ def sync_pull():
             "categories": categories,
             "items": [_item_row_to_dict(r) for r in item_rows],
             "grocery": [_grocery_row_to_dict(r) for r in grocery_rows],
-            "recipes": [recipe_row_to_api(r) for r in recipe_rows],
-            "tags": sorted(all_tags),
+            "recipes": recipes_payload,
+            "tags": all_tags,
         }
     )
 
@@ -1408,6 +1454,7 @@ def sync_push():
     touched_items = False
     touched_grocery = False
     touched_recipes = False
+    touched_public_recipes = False
     touched_categories = False
 
     for op in ops:
@@ -1649,48 +1696,63 @@ def sync_push():
 
         elif op_type == "recipe_upsert":
             recipe_id = str(payload.get("id") or uuid.uuid4())
-            try:
-                doc = normalize_recipe_jsonld(payload)
-            except (ValueError, TypeError, json.JSONDecodeError):
-                doc = {}
-            if doc.get("name"):
-                raw_tags = payload.get("tags", [])
-                if isinstance(raw_tags, str):
-                    tags_str = raw_tags
-                elif isinstance(raw_tags, list):
-                    tags_str = ",".join(str(t).strip() for t in raw_tags if str(t).strip())
-                else:
-                    tags_str = ""
-                cover_filename = payload.get("coverFilename") or payload.get("cover_filename")
-                if isinstance(cover_filename, str) and cover_filename:
-                    cover_filename = str(cover_filename)
-                else:
-                    cover_filename = None
-                db.execute(
-                    """
-                    INSERT INTO recipes (id, user_id, title, data, tags, cover_filename, updated_at, deleted)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, 0)
-                    ON CONFLICT(id) DO UPDATE SET
-                        title = excluded.title,
-                        data = excluded.data,
-                        tags = excluded.tags,
-                        cover_filename = excluded.cover_filename,
-                        updated_at = excluded.updated_at,
-                        deleted = 0
-                    WHERE recipes.user_id = excluded.user_id
-                    """,
-                    (recipe_id, user["id"], doc["name"], json.dumps(doc, ensure_ascii=False), tags_str, cover_filename, ts),
-                )
-                touched_recipes = True
+            existing_rec = db.execute(
+                "SELECT user_id, is_public FROM recipes WHERE id = ?", (recipe_id,)
+            ).fetchone()
+            if existing_rec is None or existing_rec["user_id"] == user["id"]:
+                try:
+                    doc = normalize_recipe_jsonld(payload)
+                except (ValueError, TypeError, json.JSONDecodeError):
+                    doc = {}
+                if doc.get("name"):
+                    raw_tags = payload.get("tags", [])
+                    if isinstance(raw_tags, str):
+                        tags_str = raw_tags
+                    elif isinstance(raw_tags, list):
+                        tags_str = ",".join(str(t).strip() for t in raw_tags if str(t).strip())
+                    else:
+                        tags_str = ""
+                    cover_filename = payload.get("coverFilename") or payload.get("cover_filename")
+                    if isinstance(cover_filename, str) and cover_filename:
+                        cover_filename = str(cover_filename)
+                    else:
+                        cover_filename = None
+                    was_public = bool(existing_rec["is_public"]) if existing_rec is not None else False
+                    is_public = _parse_is_public(payload, default=was_public)
+                    db.execute(
+                        """
+                        INSERT INTO recipes (id, user_id, title, data, tags, cover_filename, is_public, updated_at, deleted)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
+                        ON CONFLICT(id) DO UPDATE SET
+                            title = excluded.title,
+                            data = excluded.data,
+                            tags = excluded.tags,
+                            cover_filename = excluded.cover_filename,
+                            is_public = excluded.is_public,
+                            updated_at = excluded.updated_at,
+                            deleted = 0
+                        WHERE recipes.user_id = excluded.user_id
+                        """,
+                        (recipe_id, user["id"], doc["name"], json.dumps(doc, ensure_ascii=False), tags_str, cover_filename, is_public, ts),
+                    )
+                    touched_recipes = True
+                    if was_public or is_public:
+                        touched_public_recipes = True
 
         elif op_type == "recipe_delete":
             recipe_id = str(payload.get("id") or "")
+            existing_rec = db.execute(
+                "SELECT is_public FROM recipes WHERE id = ? AND user_id = ? AND deleted = 0",
+                (recipe_id, user["id"]),
+            ).fetchone()
             cur = db.execute(
                 "UPDATE recipes SET deleted = 1, updated_at = ? WHERE id = ? AND user_id = ?",
                 (ts, recipe_id, user["id"]),
             )
             if cur.rowcount:
                 touched_recipes = True
+                if existing_rec is not None and existing_rec["is_public"]:
+                    touched_public_recipes = True
 
         elif op_type == "category_order":
             order = payload.get("order")
@@ -1717,7 +1779,7 @@ def sync_push():
     if touched_grocery:
         broker.publish_user(user["id"], "grocery_updated", {"ts": ts})
     if touched_recipes:
-        broker.publish_user(user["id"], "recipes_updated", {"ts": ts})
+        _publish_recipe_update(user["id"], ts, touched_public_recipes)
     if touched_categories:
         broker.publish_user(user["id"], "categories_updated", {"ts": ts})
 

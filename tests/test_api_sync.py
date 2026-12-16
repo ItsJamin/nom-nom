@@ -301,5 +301,138 @@ def test_subpath_reverse_proxy_prefix(tmp_path):
     assert sw2.headers.get("Service-Worker-Allowed") == "/example_prefix/"
 
 
+def test_public_private_recipes_and_creator_only_editing(tmp_path):
+    db_file = tmp_path / "recipes_vis.db"
+    app = create_app({"TESTING": True, "DATABASE_PATH": str(db_file)})
+    c1 = app.test_client()
+    c2 = app.test_client()
+
+    assert _register(c1, "Alice").status_code == 201
+    assert _register(c2, "Bob").status_code == 201
+
+    # Alice creates a private recipe (default) and a public recipe
+    r_priv = c1.post(
+        "/api/recipes",
+        json={
+            "title": "Secret Soup",
+            "ingredients": [{"amount": 1, "unit": "l", "name": "Wasser"}],
+            "steps": ["Kochen"],
+        },
+    )
+    assert r_priv.status_code == 201
+    priv_id = r_priv.get_json()["recipe"]["id"]
+    assert r_priv.get_json()["recipe"]["isPublic"] is False
+    assert r_priv.get_json()["recipe"]["isOwner"] is True
+
+    r_pub = c1.post(
+        "/api/recipes",
+        json={
+            "title": "Public Pasta",
+            "ingredients": [{"amount": 250, "unit": "g", "name": "Nudeln"}],
+            "steps": ["Kochen"],
+            "isPublic": True,
+        },
+    )
+    assert r_pub.status_code == 201
+    pub_id = r_pub.get_json()["recipe"]["id"]
+    assert r_pub.get_json()["recipe"]["isPublic"] is True
+    assert r_pub.get_json()["recipe"]["isOwner"] is True
+
+    # Bob sees only the public recipe, marked as not owned by Bob
+    bob_list = c2.get("/api/recipes").get_json()["recipes"]
+    assert len(bob_list) == 1
+    assert bob_list[0]["id"] == pub_id
+    assert bob_list[0]["isPublic"] is True
+    assert bob_list[0]["isOwner"] is False
+
+    # Bob can export Alice's public recipe, but not her private recipe
+    assert c2.get(f"/api/recipes/{pub_id}/export").status_code == 200
+    assert c2.get(f"/api/recipes/{priv_id}/export").status_code == 404
+
+    # Bob cannot edit, delete, or overwrite Alice's recipes
+    assert c2.put(f"/api/recipes/{pub_id}", json={"title": "Hacked"}).status_code == 403
+    assert c2.delete(f"/api/recipes/{pub_id}").status_code == 403
+    assert c2.delete(f"/api/recipes/{pub_id}/cover").status_code == 403
+    assert c2.post("/api/recipes", json={"id": pub_id, "title": "Hacked"}).status_code == 403
+
+    # Bob cannot mutate Alice's recipe via sync/push either
+    push_hack = c2.post(
+        "/api/sync/push",
+        json={
+            "ops": [
+                {"opId": "h1", "type": "recipe_upsert", "ts": 1000, "payload": {"id": pub_id, "title": "Hacked"}},
+                {"opId": "h2", "type": "recipe_delete", "ts": 1001, "payload": {"id": pub_id}},
+            ]
+        },
+    )
+    assert push_hack.status_code == 200
+    alice_pub = [r for r in c1.get("/api/recipes").get_json()["recipes"] if r["id"] == pub_id][0]
+    assert alice_pub["title"] == "Public Pasta"
+
+    # Full pull for Bob only returns public recipe; record serverTime for delta sync
+    bob_pull1 = c2.get("/api/sync/pull?since=0").get_json()
+    assert [r["id"] for r in bob_pull1["recipes"]] == [pub_id]
+    since_ts = bob_pull1["serverTime"]
+
+    # Alice switches Public Pasta to private -> Bob's delta pull receives a tombstone without leaking content
+    upd = c1.put(
+        f"/api/recipes/{pub_id}",
+        json={"title": "Now Private Pasta", "isPublic": False},
+    )
+    assert upd.status_code == 200
+    assert upd.get_json()["recipe"]["isPublic"] is False
+
+    bob_pull2 = c2.get(f"/api/sync/pull?since={since_ts}").get_json()
+    assert bob_pull2["delta"] is True
+    tombstones = [r for r in bob_pull2["recipes"] if r["id"] == pub_id]
+    assert len(tombstones) == 1
+    assert tombstones[0]["deleted"] is True
+    assert "title" not in tombstones[0]
+    assert c2.get("/api/recipes").get_json()["recipes"] == []
+
+
+def test_existing_db_migration_adds_is_public(tmp_path):
+    import sqlite3
+
+    db_file = tmp_path / "legacy.db"
+    conn = sqlite3.connect(str(db_file))
+    conn.executescript(
+        """
+        CREATE TABLE users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        );
+        CREATE TABLE recipes (
+            id TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            data TEXT NOT NULL,
+            updated_at INTEGER NOT NULL,
+            deleted INTEGER NOT NULL DEFAULT 0
+        );
+        INSERT INTO users (id, username, password_hash, created_at) VALUES (1, 'Legacy', 'x', 1);
+        INSERT INTO recipes (id, user_id, title, data, updated_at, deleted)
+        VALUES ('r-old', 1, 'Old Soup', '{"@type":"Recipe","name":"Old Soup"}', 1, 0);
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    app = create_app({"TESTING": True, "DATABASE_PATH": str(db_file)})
+    c = app.test_client()
+    # Log in by creating a second user and verifying only public recipes are visible
+    assert _register(c, "NewUser").status_code == 201
+    assert c.get("/api/recipes").get_json()["recipes"] == []
+
+    check_conn = sqlite3.connect(str(db_file))
+    cols = [r[1] for r in check_conn.execute("PRAGMA table_info(recipes)").fetchall()]
+    check_conn.close()
+    assert "is_public" in cols
+
+
+
+
 
 

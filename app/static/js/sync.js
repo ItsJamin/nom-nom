@@ -677,11 +677,18 @@ export class SyncStore {
   // Recipes
   async saveRecipe(recipePayload) {
     const id = recipePayload.id || uuid();
-    const payloadWithId = { ...recipePayload, id };
+    const existing = this.recipes.find((r) => r.id === id);
+    if (existing && existing.userId != null && this.user && existing.userId !== this.user.id) {
+      return existing;
+    }
+    const payloadWithId = { ...recipePayload, id, isPublic: Boolean(recipePayload.isPublic) };
     const ts = Date.now();
     // Optimistically update local store; if online, also get canonical parsed representation
     const localObj = {
       id,
+      userId: this.user?.id ?? null,
+      isOwner: true,
+      isPublic: Boolean(recipePayload.isPublic),
       title: recipePayload.title || recipePayload.name || "",
       description: recipePayload.description || "",
       servings: Number(recipePayload.servings || 2),
@@ -732,6 +739,10 @@ export class SyncStore {
   }
 
   async deleteRecipe(recipeId) {
+    const existing = this.recipes.find((r) => r.id === recipeId);
+    if (existing && existing.userId != null && this.user && existing.userId !== this.user.id) {
+      return;
+    }
     this.recipes = this.recipes.filter((r) => r.id !== recipeId);
     await deleteRow("recipes", recipeId);
     this.emit();

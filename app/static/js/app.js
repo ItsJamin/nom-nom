@@ -439,6 +439,14 @@ class App {
   // Tab 2: Recipes
   // -------------------------------------------------------------------------
 
+  isRecipeOwner(recipe) {
+    if (!recipe) return false;
+    if (recipe.userId != null && this.store.user?.id != null) {
+      return recipe.userId === this.store.user.id;
+    }
+    return recipe.isOwner !== false;
+  }
+
   getAllTags() {
     const tagCounts = new Map();
     for (const r of this.store.recipes) {
@@ -515,9 +523,12 @@ class App {
                 const totalMin = (r.prepMinutes || 0) + (r.cookMinutes || 0);
                 const coverUrl = r.coverFilename ? appUrl(`api/covers/${encodeURIComponent(r.coverFilename)}`) : null;
                 const tagsHtml = (r.tags || []).slice(0, 2).map(t => `<span class="tag-chip tag-recipe">${esc(t)}</span>`).join("");
+                const sharedBadge = !this.isRecipeOwner(r)
+                  ? `<span class="recipe-shared-badge">${svgIcon("users", "icon-sm")}</span>`
+                  : "";
                 return `
                   <button type="button" class="card recipe-card ${coverUrl ? "has-cover" : ""}" data-open-recipe="${esc(r.id)}">
-                    ${coverUrl ? `<div class="recipe-card-cover" style="background-image: url('${coverUrl}')"></div>` : `<div class="recipe-card-cover recipe-card-cover-empty">${svgIcon("chef", "icon-lg")}</div>`}
+                    ${coverUrl ? `<div class="recipe-card-cover" style="background-image: url('${coverUrl}')">${sharedBadge}</div>` : `<div class="recipe-card-cover recipe-card-cover-empty">${svgIcon("chef", "icon-lg")}${sharedBadge}</div>`}
                     <div class="recipe-card-content">
                       <div class="recipe-card-title">${esc(r.title)}</div>
                       <div class="recipe-card-tags">${tagsHtml}</div>
@@ -546,6 +557,7 @@ class App {
     const coverUrl = recipe.coverFilename ? appUrl(`api/covers/${encodeURIComponent(recipe.coverFilename)}`) : null;
     const hasSteps = (recipe.steps || []).length > 0;
     const catMap = this.store.getCategoryMap();
+    const isOwner = this.isRecipeOwner(recipe);
 
     const headerHtml = `
       <div class="detail-header">
@@ -553,15 +565,22 @@ class App {
           ${svgIcon("arrowLeft", "icon")}
         </button>
         <div class="detail-actions">
+          ${!isOwner ? `<span class="meta-badge recipe-shared-pill">${svgIcon("users", "icon-sm")}</span>` : ""}
           <a href="${appUrl(`api/recipes/${encodeURIComponent(recipe.id)}/export`)}" class="icon-btn" download>
             ${svgIcon("download", "icon-sm")}
           </a>
-          <button type="button" id="btn-recipe-edit" class="icon-btn">
-            ${svgIcon("edit", "icon-sm")}
-          </button>
-          <button type="button" id="btn-recipe-delete" class="icon-btn ${armed ? "danger-armed" : ""}">
-            ${svgIcon(armed ? "check" : "trash", "icon-sm")}
-          </button>
+          ${
+            isOwner
+              ? `
+                <button type="button" id="btn-recipe-edit" class="icon-btn">
+                  ${svgIcon("edit", "icon-sm")}
+                </button>
+                <button type="button" id="btn-recipe-delete" class="icon-btn ${armed ? "danger-armed" : ""}">
+                  ${svgIcon(armed ? "check" : "trash", "icon-sm")}
+                </button>
+              `
+              : ""
+          }
         </div>
       </div>
     `;
@@ -952,6 +971,15 @@ class App {
                   ${svgIcon("flame", "icon-sm")}
                   <input id="re-cook" type="number" min="0" value="${d.cookMinutes ?? ""}">
                 </div>
+              </div>
+
+              <div class="visibility-tabs">
+                <button type="button" class="auth-mode-btn ${!d.isPublic ? "active" : ""}" data-re-public="0">
+                  ${svgIcon("lock", "icon-sm")}
+                </button>
+                <button type="button" class="auth-mode-btn ${d.isPublic ? "active active-public" : ""}" data-re-public="1">
+                  ${svgIcon("globe", "icon-sm")}
+                </button>
               </div>
 
               <div class="recipe-meta" style="margin-bottom:12px;">
@@ -1408,6 +1436,7 @@ class App {
           ingredients: [{ amount: "", unit: "", name: "", comment: "" }],
           steps: [""],
           tags: [],
+          isPublic: true,
         },
       };
       this.render();
@@ -1447,7 +1476,7 @@ class App {
 
     document.getElementById("btn-recipe-edit")?.addEventListener("click", () => {
       const r = this.store.recipes.find((x) => x.id === this.state.selectedRecipeId);
-      if (!r) return;
+      if (!r || !this.isRecipeOwner(r)) return;
       this.state.modal = {
         type: "recipeEditor",
         draft: {
@@ -1463,6 +1492,7 @@ class App {
           steps: (r.steps || []).length ? [...r.steps] : [""],
           tags: [...(r.tags || [])],
           coverFilename: r.coverFilename || null,
+          isPublic: Boolean(r.isPublic),
         },
       };
       this.render();
@@ -1470,7 +1500,8 @@ class App {
 
     document.getElementById("btn-recipe-delete")?.addEventListener("click", async () => {
       const rid = this.state.selectedRecipeId;
-      if (!rid) return;
+      const r = this.store.recipes.find((x) => x.id === rid);
+      if (!rid || !r || !this.isRecipeOwner(r)) return;
       if (this.state.armedDeleteRecipeId !== rid) {
         this.state.armedDeleteRecipeId = rid;
         this.render();
@@ -1753,6 +1784,14 @@ class App {
         ta.addEventListener("input", () => resizeArea(ta));
       });
 
+      this.root.querySelectorAll("[data-re-public]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          this._syncRecipeDraftFromDom();
+          m.draft.isPublic = btn.dataset.rePublic === "1";
+          this.render();
+        });
+      });
+
       document.getElementById("re-add-ing")?.addEventListener("click", () => {
         this._syncRecipeDraftFromDom();
         m.draft.ingredients.push({ amount: "", unit: "", name: "", comment: "" });
@@ -1896,6 +1935,7 @@ class App {
           steps: d.steps.map((s) => s.trim()).filter(Boolean),
           tags: d.tags || [],
           coverFilename: d.coverFilename || null,
+          isPublic: Boolean(d.isPublic),
         };
         this.state.modal = null;
         const saved = await this.store.saveRecipe(payload);

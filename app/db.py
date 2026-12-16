@@ -157,6 +157,7 @@ def init_db(db_path: str) -> None:
                 data TEXT NOT NULL,
                 tags TEXT NOT NULL DEFAULT '',
                 cover_filename TEXT,
+                is_public INTEGER NOT NULL DEFAULT 1,
                 updated_at INTEGER NOT NULL,
                 deleted INTEGER NOT NULL DEFAULT 0,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -173,12 +174,17 @@ def init_db(db_path: str) -> None:
             conn.execute("ALTER TABLE grocery_list_entries ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0")
             conn.execute("UPDATE grocery_list_entries SET created_at = updated_at WHERE created_at = 0")
 
-        # Migration for tags and cover_filename columns on recipes
+        # Migration for tags, cover_filename, and is_public columns on recipes
         rcols = {r["name"] for r in conn.execute("PRAGMA table_info(recipes)").fetchall()}
         if "tags" not in rcols:
             conn.execute("ALTER TABLE recipes ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
         if "cover_filename" not in rcols:
             conn.execute("ALTER TABLE recipes ADD COLUMN cover_filename TEXT")
+        if "is_public" not in rcols:
+            conn.execute("ALTER TABLE recipes ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_recipes_public_updated ON recipes(is_public, updated_at)"
+        )
 
         # Migration for recipe_id and recipe_name columns on grocery_list_entries
         gcols = {r["name"] for r in conn.execute("PRAGMA table_info(grocery_list_entries)").fetchall()}
