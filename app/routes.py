@@ -1203,21 +1203,36 @@ def delete_recipe(recipe_id: str):
     return jsonify({"ok": True})
 
 
-@bp.get("/api/recipes/<recipe_id>/export")
+@bp.get("/api/recipes/export-all")
 @login_required
-def export_recipe(recipe_id: str):
+def export_recipes_all():
     user = get_current_user()
     db = get_db()
-    row = db.execute(
-        "SELECT * FROM recipes WHERE id = ? AND (user_id = ? OR is_public = 1) AND deleted = 0",
-        (recipe_id, user["id"]),
-    ).fetchone()
-    if row is None:
-        return jsonify({"error": "not_found"}), 404
-    resp = make_response(row["data"])
-    resp.headers["Content-Type"] = "application/ld+json; charset=utf-8"
-    safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in row["title"]).strip("_") or "recipe"
-    resp.headers["Content-Disposition"] = f'attachment; filename="{safe_name}.json"'
+    rows = db.execute(
+        """
+        SELECT * FROM recipes 
+        WHERE (user_id = ? OR is_public = 1) AND deleted = 0
+        """,
+        (user["id"],),
+    ).fetchall()
+    
+    recipes = []
+    for r in rows:
+        # We need to reconstruct the API response format
+        # Since we don't have recipe_row_to_api easily accessible here without imports 
+        # or if it's in recipes.py, let's check recipes.py
+        from .recipes import recipe_row_to_api
+        recipes.append(recipe_row_to_api(r, user["id"]))
+    
+    payload = {
+        "household": user["username"],
+        "exportedAt": datetime.now(tz=timezone.utc).isoformat(),
+        "recipes": recipes
+    }
+    
+    resp = make_response(json.dumps(payload, ensure_ascii=False, indent=2))
+    resp.headers["Content-Type"] = "application/json; charset=utf-8"
+    resp.headers["Content-Disposition"] = 'attachment; filename="nomnom-recipes-all.json"'
     return resp
 
 

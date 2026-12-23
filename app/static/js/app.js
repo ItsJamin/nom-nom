@@ -492,6 +492,9 @@ class App {
         <button type="button" id="btn-import-recipe" class="icon-btn">
           ${svgIcon("upload", "icon-sm")}
         </button>
+        <button type="button" id="btn-export-recipes-all" class="icon-btn" title="Export all recipes">
+          ${svgIcon("download", "icon-sm")}
+        </button>
         <button type="button" id="btn-new-recipe" class="icon-btn primary">
           ${svgIcon("plus", "icon")}
         </button>
@@ -910,21 +913,21 @@ class App {
                 ${svgIcon("chef", "icon-sm")}
                 <span style="font-size:0.85rem;color:var(--text-muted);"><strong>${esc(recipeName)}</strong></span>
               </label>` : ""}
-              ${m.items
-                .map((ing, idx) => {
-                  const qtyText = [formatAmount(ing.amount), ing.unit].filter(Boolean).join(" ");
-                  const cat = catMap.get(ing.categoryId);
-                  return `
-                    <label class="ing-item" style="cursor:pointer;">
-                      <input type="checkbox" data-rtc-check="${idx}" ${ing.selected ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--green);">
-                      ${categoryBadge(cat, true)}
-                      ${qtyText ? `<span class="qty-pill">${esc(qtyText)}</span>` : ""}
-                      <span style="flex:1;">${esc(ing.name)}</span>
-                      <span class="recipe-source-tag rtc-source-tag" style="display:none;">${svgIcon("chef", "icon-sm")} ${esc(recipeName)}</span>
-                    </label>
-                  `;
-                })
-                .join("")}
+                ${m.items
+                  .map((ing, idx) => {
+                    const qtyText = [formatAmount(ing.amount), ing.unit].filter(Boolean).join(" ");
+                    const cat = catMap.get(ing.categoryId);
+                    return `
+                      <label class="ing-item" style="cursor:pointer;">
+                        <input type="checkbox" data-rtc-check="${idx}" ${ing.selected ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--green);">
+                        ${categoryBadge(cat, true)}
+                        ${qtyText ? `<span class="qty-pill">${esc(qtyText)}</span>` : ""}
+                        <span style="flex:1;">${esc(ing.name)}</span>
+                        <span class="recipe-source-tag rtc-source-tag" style="display:none;">${svgIcon("chef", "icon-sm")} ${esc(recipeName)}</span>
+                      </label>
+                    `;
+                  })
+                  .join("")}
             </div>
             <div class="modal-foot">
               <button type="button" class="btn btn-soft" data-close-modal="1">${svgIcon("x", "icon")}</button>
@@ -1442,9 +1445,13 @@ class App {
       this.render();
     });
 
-    document.getElementById("btn-import-recipe")?.addEventListener("click", () => {
-      this.state.modal = { type: "importRecipe", raw: "", error: false };
-      this.render();
+    document.getElementById("btn-export-recipes-all")?.addEventListener("click", () => {
+      const link = document.createElement("a");
+      link.href = appUrl("api/recipes/export-all");
+      link.download = "nomnom-recipes-all.json";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
     });
 
     this.root.querySelectorAll("[data-open-recipe]").forEach((btn) => {
