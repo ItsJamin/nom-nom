@@ -1,4 +1,4 @@
-const CACHE_NAME = "nomnom-shell-v4";
+const CACHE_NAME = "nomnom-shell-v5";
 const BASE_URL = new URL("./", self.location.href);
 const BASE_PATH = BASE_URL.pathname; // "/" or "/example_prefix/"
 

@@ -1203,6 +1203,27 @@ def delete_recipe(recipe_id: str):
     return jsonify({"ok": True})
 
 
+@bp.get("/api/recipes/<recipe_id>/export")
+@login_required
+def export_recipe(recipe_id: str):
+    user = get_current_user()
+    db = get_db()
+    row = db.execute(
+        "SELECT * FROM recipes WHERE id = ? AND (user_id = ? OR is_public = 1) AND deleted = 0",
+        (recipe_id, user["id"]),
+    ).fetchone()
+    if row is None:
+        return jsonify({"error": "not_found"}), 404
+
+    doc = json.loads(row["data"])
+    raw_title = row["title"] or "recipe"
+    safe_title = "".join(c if c.isalnum() or c in "-_" else "_" for c in raw_title).strip("_")[:80] or "recipe"
+    resp = make_response(json.dumps(doc, ensure_ascii=False, indent=2))
+    resp.headers["Content-Type"] = "application/json; charset=utf-8"
+    resp.headers["Content-Disposition"] = f'attachment; filename="{safe_title}.json"'
+    return resp
+
+
 @bp.get("/api/recipes/export-all")
 @login_required
 def export_recipes_all():
